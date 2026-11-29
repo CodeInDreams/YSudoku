@@ -121,6 +121,9 @@ class Step:
         if self.technique == "shaded_inversions" and self.narration.get("layout"):
             from .shaded_inversions import shade_step_text
             data["proof_detail"] = shade_step_text(self.narration, n, lang, show_trials=True)
+        if self.technique == "chaos_region" and "ownership_detail" in self.narration:
+            details = self.narration["ownership_detail"]
+            data["proof_detail"] = details.get(lang, details["zh"])
         if lang == "en":
             from .step_locale import english_step
             return english_step(data, n, self.narration)

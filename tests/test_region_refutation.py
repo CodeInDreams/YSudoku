@@ -87,6 +87,17 @@ class RegionRefutationTest(unittest.TestCase):
         self.assertIn("R3C3 所在区域最多能连到 4 格", border.detail)
         self.assertIn("one cell (R6C1)", border.to_dict(9, "en")["detail"])
 
+        corner = next(s for s in steps if s.narration.get("ownership") == [72, 19])
+        self.assertEqual(corner.visual["focus"], [54, 63, 72])
+        self.assertEqual(len(corner.visual["premise"]), 9)
+        self.assertTrue({32, 33, 41, 42} <= set(corner.visual["premise"]))
+        yellow = next(group["cells"] for group in corner.visual["colours"] if 72 in group["cells"])
+        self.assertEqual(yellow, [19, 27, 28, 36, 37, 45, 54, 63, 72])
+        self.assertIn("至多复用另外 3 个已有片区", corner.detail)
+        self.assertIn("新开的区只能从 R5C6、R5C7 起", corner.detail)
+        self.assertIn("11 格空地", corner.to_dict(9)["proof_detail"])
+        self.assertIn("region slots are accounted for", corner.to_dict(9, "en")["detail"])
+
         colours = {cell: group["colour"] for group in white.visual["colours"] if group.get("region")
                    for cell in group["cells"]}
         for cell, colour in colours.items():

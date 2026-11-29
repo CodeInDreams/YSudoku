@@ -8,6 +8,7 @@ from .digit_capacity import digit_distinct_scopes
 from .narrate import Step
 from .region_shapes import shape_deduction
 from .region_refutation import refute_border, refute_border_shape, refute_count, region_growth
+from .region_ownership import region_ownership
 from .state import Contradiction, Reason, cell_name
 from .visual_colours import REGION_SWATCHES as SWATCHES
 
@@ -535,16 +536,31 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
                     if not shape:
                         border = (refute_border(fragments, clues, deadline=deadline)
                                   or refute_border_shape(fragments, clues, deadline=deadline))
-                        if not border:
+                        if border:
+                            (a, b), reasons, en = border
+                            names = f"{cell_name(a, state.n)} 和 {cell_name(b, state.n)}"
+                            cells = sorted(fragments.groups[a] | fragments.groups[b])
+                            fragments.merge(a, b)
+                            detail = [f"假设 {names} 异区。", *reasons, f"因此 {names} 必须同区。"]
+                            step = Step(len(steps), "chaos_region", 2, "区域边界反证", "\n".join(detail), [],
+                                        visual={"focus": cells}, pre_dom=pre_dom, pre_vals=pre_vals,
+                                        narration={"border_refutation": [a, b], "reasons_en": en})
+                        elif ownership := region_ownership(fragments, clues, deadline=deadline):
+                            for a, b in combinations(ownership.anchors, 2):
+                                fragments.apart(a, b)
+                            for cell in ownership.cells:
+                                a, b = fragments.owner[ownership.owner], fragments.owner[cell]
+                                if a != b:
+                                    fragments.merge(a, b)
+                            step = Step(len(steps), "chaos_region", 2, "区域名额与归属", ownership.detail, [],
+                                        visual={"focus": ownership.cells, "premise": list(ownership.anchors),
+                                                "groups": [{"cells": list(ownership.anchors), "kind": "premise"}]},
+                                        pre_dom=pre_dom, pre_vals=pre_vals,
+                                        narration={"ownership": [ownership.target, ownership.owner],
+                                                   "explanation_en": ownership.english,
+                                                   "ownership_detail": ownership.expanded})
+                        else:
                             break
-                        (a, b), reasons, en = border
-                        names = f"{cell_name(a, state.n)} 和 {cell_name(b, state.n)}"
-                        cells = sorted(fragments.groups[a] | fragments.groups[b])
-                        fragments.merge(a, b)
-                        detail = [f"假设 {names} 异区。", *reasons, f"因此 {names} 必须同区。"]
-                        step = Step(len(steps), "chaos_region", 2, "区域边界反证", "\n".join(detail), [],
-                                    visual={"focus": cells}, pre_dom=pre_dom, pre_vals=pre_vals,
-                                    narration={"border_refutation": [a, b], "reasons_en": en})
                     else:
                         step = Step(len(steps), "chaos_region", 2, shape.title, shape.detail, [],
                                     visual={"focus": shape.cells, "premise": shape.evidence.get("premise", [])},
