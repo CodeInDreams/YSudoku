@@ -98,6 +98,15 @@ class RegionRefutationTest(unittest.TestCase):
         self.assertIn("11 格空地", corner.to_dict(9)["proof_detail"])
         self.assertIn("region slots are accounted for", corner.to_dict(9, "en")["detail"])
 
+        next_corner = next(s for s in steps[corner.index + 1:]
+                           if s.narration.get("ownership") == [73, 20])
+        self.assertEqual(next_corner.visual["focus"], [73])
+        self.assertIn("R9C2 若归 R5C6", next_corner.detail)
+        self.assertIn("剩下 5 条路线", next_corner.detail)
+        self.assertIn("若路线经过 R8C2", next_corner.to_dict(9)["proof_detail"])
+        self.assertIn("Every route through", next_corner.to_dict(9, "en")["detail"])
+        self.assertTrue(any({20, 73, 74} <= set(g["cells"]) for g in steps[-1].visual["colours"]))
+
         colours = {cell: group["colour"] for group in white.visual["colours"] if group.get("region")
                    for cell in group["cells"]}
         for cell, colour in colours.items():

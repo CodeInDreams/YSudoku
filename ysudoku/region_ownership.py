@@ -11,6 +11,7 @@ from .state import Contradiction, bits, cell_name
 
 MAX_ANCHOR_TRIALS = 36
 MAX_SHORTEST_ROUTES = 10
+MAX_ROUTE_CELL_TRIALS = 18
 
 
 def _mask(cells):
@@ -90,6 +91,42 @@ def _shortest_routes(board, layers, target):
     return paths
 
 
+def _narrow_route_layers(board, clues, root, layers, target, deadline):
+    """Remove cells that cannot lie on any route between the required endpoints."""
+    trial = _fork(board)
+    trial.merge(root, board.owner[target])
+    viable = 1 << target
+    narrowed = layers.copy()
+    excluded = []
+    attempts = 0
+    for index in range(len(layers) - 2, 0, -1):
+        layer = board.expand(viable) & layers[index]
+        for cell in _cells(layer):
+            if attempts >= MAX_ROUTE_CELL_TRIALS:
+                return narrowed, excluded
+            _check_deadline(deadline)
+            attempts += 1
+            alternative = _fork(trial)
+            a, b = alternative.owner[root], alternative.owner[cell]
+            if alternative.blocked(a, b):
+                reasons = ["它与这条路线的已知格异区。"]
+                english = ["It cannot share a region with the required route cells."]
+            else:
+                alternative.merge(a, b)
+                proof = _trial(alternative, clues, max_merges=4)
+                if proof is None or len(proof[1]) > 6:
+                    continue
+                actions, reasons = proof
+                _, english = _trial(alternative, clues, actions, lang="en")
+            layer &= ~(1 << cell)
+            narrowed[index] &= ~(1 << cell)
+            excluded.append((cell, reasons, english))
+        narrowed[index] = viable = layer
+        if not viable:
+            break
+    return narrowed, excluded
+
+
 def _completed_pocket(board):
     completed = _mask(cell for group in board.groups.values() if len(group) == board.n for cell in group)
     return min((piece for piece in board.uncovered_components(completed)
@@ -125,7 +162,7 @@ def _reject_route(board, clues, root, route):
     proof = _trial(trial, clues, max_merges=4)
     if proof:
         actions, reasons = proof
-        if len(reasons) <= 5:
+        if len(reasons) <= 6:
             _, english = _trial(trial, clues, actions, lang="en")
             return "growth", reasons, english
     return None
@@ -145,7 +182,7 @@ def _new_region_starts(board, circle):
     return starts
 
 
-def _describe(board, clues, target, owner, anchors, evidence, too_far, rejected, common):
+def _describe(board, clues, target, owner, anchors, evidence, too_far, rejected, narrowed, common):
     n = board.n
 
     def names(cells, sep):
@@ -186,16 +223,30 @@ def _describe(board, clues, target, owner, anchors, evidence, too_far, rejected,
         "circle": ("超出圈内的同区格数", "put too many circle cells in one region"),
         "border": ("违反已知边界或数字互异", "violate a known border or distinct digits"),
         "pocket": (f"切出格数无法被 {n} 整除的封闭空地", f"enclose an area whose size is not divisible by {n}"),
-        "growth": ("让另一个区域无法补满", "leave another region without enough room"),
+        "growth": ("造成区域或圈域容量冲突", "conflict with region or circle capacity"),
     }
     for other, cases in rejected.items():
         name = cell_name(other, n)
         count = len(cases)
+        if removed := narrowed.get(other):
+            zh.append(f"{at} 若归 {name} 所在区，必须沿最短路线补满。"
+                      f"经过 {names((cell for cell, _, _ in removed), '、')} 的路线会造成矛盾，可整批排除。")
+            en.append(f"To join the region at {name}, {at} needs a shortest route. "
+                      f"Every route through {names((cell for cell, _, _ in removed), ', ')} fails.")
+            for cell, reasons_zh, reasons_en in removed:
+                place = cell_name(cell, n)
+                route_steps["zh"].append(f"若路线经过 {place}，{' '.join(reasons_zh)}")
+                route_steps["en"].append(f"If the route passes through {place}, {' '.join(reasons_en)}")
+        if not count:
+            zh.append("排除这些格后，已经没有连通路线。")
+            en.append("Removing those cells leaves no connected route.")
+            continue
         causes = [cause_labels[kind] for kind in dict.fromkeys(proof[0] for _, proof in cases)]
-        zh.append(f"{at} 若归 {name} 所在区，必须恰好沿最短路线补满。{count} 条路线分别会"
-                  f"{'或'.join(cause[0] for cause in causes)}。")
-        en.append(f"To join the region at {name}, {at} must use its entire cell budget on a shortest route. "
-                  f"Each of the {count} routes would {' or '.join(cause[1] for cause in causes)}.")
+        if not removed:
+            zh.append(f"{at} 若归 {name} 所在区，必须恰好沿最短路线补满。")
+            en.append(f"To join the region at {name}, {at} must use its entire cell budget on a shortest route.")
+        zh.append(f"剩下 {count} 条路线会{'或'.join(cause[0] for cause in causes)}。")
+        en.append(f"Each of the {count} remaining routes would {' or '.join(cause[1] for cause in causes)}.")
         grouped = defaultdict(list)
         for route, (_, reasons_zh, reasons_en) in cases:
             grouped[tuple(reasons_zh), tuple(reasons_en)].append(route)
@@ -256,9 +307,15 @@ def region_ownership(board, clues, *, deadline=None):
         if not 1 <= len(candidates) <= 2:
             continue
         rejected = {}
+        narrowed = {}
         supported = {}
         for root, (layers, budget) in candidates.items():
-            paths = _shortest_routes(board, layers, target_bit) if len(layers) - 1 == budget else None
+            tight = len(layers) - 1 == budget
+            paths = _shortest_routes(board, layers, target_bit) if tight else None
+            removed = []
+            if tight and paths is None and len(candidates) == 2:
+                remaining, removed = _narrow_route_layers(board, clues, root, layers, target, deadline)
+                paths = _shortest_routes(board, remaining, target_bit)
             if paths is None:
                 supported[root] = [target_bit]
                 continue
@@ -269,9 +326,10 @@ def region_ownership(board, clues, *, deadline=None):
                 else:
                     viable.append(path)
             if viable:
-                supported[root] = viable
+                supported[root] = [target_bit] if removed else viable
             else:
                 rejected[root] = cases
+                narrowed[root] = removed
         if len(supported) != 1:
             continue
         owner, paths = next(iter(supported.items()))
@@ -280,6 +338,6 @@ def region_ownership(board, clues, *, deadline=None):
             common &= path
         targets_in_region = _cells(common)
         zh, en, expanded = _describe(board, clues, target, owner, anchors, evidence,
-                                     excluded, rejected, targets_in_region)
+                                     excluded, rejected, narrowed, targets_in_region)
         return OwnershipProof(target, owner, targets_in_region, anchors, zh, en, expanded)
     return None
