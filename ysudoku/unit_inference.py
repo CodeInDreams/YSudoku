@@ -16,7 +16,7 @@ def _predicate_groups(node, cells):
             yield [cells[arg.params["index"]] for arg in node.args]
 
 
-def _distinct_groups(rule):
+def rule_distinct_groups(rule):
     if isinstance(rule, Custom):
         yield from _predicate_groups(rule.node, rule.cells())
     elif isinstance(rule, (Renban, Thermo)) or isinstance(rule, Cage) and rule.unique:
@@ -52,7 +52,7 @@ def solver_units(puzzle, rules):
     graph = {}
     trusted_edges = set()
     for rule in rules.constraints:
-        for cells in _distinct_groups(rule):
+        for cells in rule_distinct_groups(rule):
             for a, b in combinations(sorted(set(cells)), 2):
                 graph.setdefault(a, set()).add(b)
                 graph.setdefault(b, set()).add(a)

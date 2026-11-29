@@ -4,6 +4,7 @@ from itertools import combinations
 
 from .colour_map import ColourMap, MAX_COLOURS_PER_CELL
 from .constraints import RegionCount, region_count_rules
+from .digit_capacity import digit_distinct_scopes
 from .narrate import Step
 from .region_shapes import shape_deduction
 from .region_refutation import refute_border, refute_border_shape, refute_count, region_growth
@@ -418,6 +419,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
     fragments = RegionFragments(state)
     solver.allow_chains = False  # Construct regions from deductions before the separate search fallback.
     clues = [RegionCount(con.cells(), counts) for con, counts in region_count_rules(rules.constraints)]
+    digit_scopes = digit_distinct_scopes(solver.constraints)
     clue_ids = {id(clue): index for index, clue in enumerate(clues)}
     fragments.count_clues = clues
     fragments.all_count_clues = clues.copy()
@@ -495,7 +497,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
                 raise Contradiction(error)
             if step is None:
                 if replay is None:
-                    proof = refute_count(fragments, clues)
+                    proof = refute_count(fragments, clues, digit_scopes=digit_scopes)
                 else:
                     proof = None
                     for clue_id, count in replay:
@@ -504,23 +506,30 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
                         index = next((i for i, clue in enumerate(clues)
                                       if clue_ids[id(clue)] == clue_id), None)
                         if index is not None:
-                            proof = refute_count(fragments, clues, target=(index, count))
+                            proof = refute_count(fragments, clues, target=(index, count), digit_scopes=digit_scopes)
                             if proof:
                                 break
                 if proof:
-                    index, count, reasons = proof
+                    index, count, reasons = proof.index, proof.count, proof.reasons
                     clue = clues[index]
                     if refutations is not None:
                         refutations[clue_ids[id(clue)], count] = len(reasons) + 2
                     clue.counts = [k for k in clue.counts if k != count]
                     cells = clue.cells()
                     remaining = " 或 ".join(map(str, clue.counts))
-                    detail = [f"假设以 {cell_name(cells[0], state.n)} 起的圈跨 {count} 个区域，"
-                              f"则每个区域至多占圈内 {len(cells) - count + 1} 格。",
+                    premise = (f"圈内 {len(cells)} 格必须同区。" if count == 1 else
+                               f"每个区域至多占圈内 {len(cells) - count + 1} 格。")
+                    detail = [f"假设以 {cell_name(cells[0], state.n)} 起的圈跨 {count} 个区域。{premise}",
                               *reasons, f"排除 {count} 区，此圈只剩 {remaining} 区。"]
+                    visual = {"focus": cells}
+                    if capacity := proof.capacity:
+                        visual.update(premise=list(capacity.sources),
+                                      groups=[{"cells": list(capacity.sources), "kind": "premise"}],
+                                      conflicts=[{"scope": capacity.unit.cells, "cells": list(capacity.hosts)}])
                     step = Step(len(steps), "constraint_simplify", 2, f"区域数反证：排除 {count} 区",
-                                "\n".join(detail), [], visual={"focus": cells}, pre_dom=pre_dom, pre_vals=pre_vals,
-                                narration={"cells": cells, "excluded_count": count, "remaining": clue.counts})
+                                "\n".join(detail), [], visual=visual, pre_dom=pre_dom, pre_vals=pre_vals,
+                                narration={"cells": cells, "excluded_count": count, "remaining": clue.counts,
+                                           "reasons_en": proof.english})
                 else:
                     shape = shape_deduction(fragments, clues)
                     if not shape:

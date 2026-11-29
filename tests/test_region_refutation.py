@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import unittest
 
@@ -22,14 +23,16 @@ class RegionRefutationTest(unittest.TestCase):
         state.place(4, 1)
         rule = RegionCount([0, 4], [1, 2])
         board = RegionFragments(state)
-        index, count, _ = refute_count(board, [rule])
-        self.assertEqual((index, count), (0, 1))
+        proof = refute_count(board, [rule])
+        self.assertEqual((proof.index, proof.count), (0, 1))
         self.assertEqual(board.owner, list(range(9)))
         self.assertEqual(rule.counts, [1, 2])
 
     def test_tringle_reduces_only_proven_count_and_keeps_trial_colours_private(self):
         fixture = Path(__file__).resolve().parents[1] / "fixtures/tringle.json"
-        analysis = analyze(str(fixture), use_llm=False, chaos_time_limit=0.01)
+        raw = json.loads(fixture.read_text())
+        raw["metadata"].pop("solution")
+        analysis = analyze(str(fixture), use_llm=False, chaos_time_limit=0.01, load_puzzle=lambda _: raw)
         steps = analysis.result.steps
         cells = [27, 28, 36, 37]
         proof, = [s for s in steps if s.technique == "constraint_simplify"
@@ -65,14 +68,26 @@ class RegionRefutationTest(unittest.TestCase):
         self.assertIn("R3C2 排除 9", lock.detail)
         self.assertIn("only possible cells are R4C1, R5C1", lock.to_dict(9, "en")["detail"])
 
+        white = next(s for s in steps if s.narration.get("cells") == [32, 33, 41, 42]
+                     and s.narration.get("excluded_count") == 1)
+        self.assertEqual(white.narration["remaining"], [4])
+        self.assertEqual(white.visual["premise"], [7, 8])
+        self.assertEqual(white.visual["conflicts"], [{"scope": list(range(9, 18)), "cells": [9]}])
+        self.assertIn("R1C9 所在片区", white.detail)
+        self.assertIn("R2C1 这 1 格可用，放不下 2 个数字", white.detail)
+        self.assertFalse(white.events)
+        english = white.to_dict(9, "en")["detail"]
+        self.assertIn("Row 2", english)
+        self.assertIn("Only R2C1", english)
+
         border = next(s for s in steps if s.narration.get("border_refutation") == [19, 45])
         self.assertTrue(any(27 in group["cells"] and 45 in group["cells"]
                             for group in border.visual["colours"]))
         self.assertIn("1 格空地（R6C1）", border.detail)
-        self.assertIn("R4C5 所在区域最多能连到 2 格", border.detail)
+        self.assertIn("R3C3 所在区域最多能连到 4 格", border.detail)
         self.assertIn("one cell (R6C1)", border.to_dict(9, "en")["detail"])
 
-        colours = {cell: group["colour"] for group in steps[-1].visual["colours"] if group.get("region")
+        colours = {cell: group["colour"] for group in white.visual["colours"] if group.get("region")
                    for cell in group["cells"]}
         for cell, colour in colours.items():
             neighbours = [cell + 9]

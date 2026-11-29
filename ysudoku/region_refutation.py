@@ -1,10 +1,12 @@
-"""Refute one allowed region count using only local upper bounds on region size."""
+"""Refute a region assumption with local size and digit capacity checks."""
 
 from copy import copy
+from dataclasses import dataclass
 from itertools import combinations
 from time import monotonic
 
 from .region_shapes import region_shapes
+from .digit_capacity import DigitCapacityConflict, digit_capacity_conflict
 from .state import Contradiction, bits, cell_name
 
 
@@ -98,7 +100,8 @@ def region_growth(f, clues, *, pair=None, conflict_only=False, assumption=None, 
 MAX_FORCED_MERGES = 16
 
 
-def _trial(base, clues, actions=None, *, assumption=None, max_merges=MAX_FORCED_MERGES, lang="zh"):
+def _trial(base, clues, actions=None, *, assumption=None, max_merges=MAX_FORCED_MERGES,
+           lang="zh", check_digits=None):
     """Discover forced merges, or replay a subsequence to trim the certificate."""
     f = _fork(base)
     merges, reasons = [], []
@@ -121,6 +124,8 @@ def _trial(base, clues, actions=None, *, assumption=None, max_merges=MAX_FORCED_
                     else:
                         counts = " 或 ".join(map(str, clue.counts))
                         reasons.append(f"以 {start} 起的圈要求 {counts} 区。{detail}")
+            if check_digits and (conflict := check_digits(f)):
+                return merges, [*reasons, conflict]
             if actions is None:
                 region_growth(f, clues, conflict_only=True, assumption=assumption, lang=lang)
                 if i == max_merges:
@@ -143,8 +148,25 @@ def _trial(base, clues, actions=None, *, assumption=None, max_merges=MAX_FORCED_
         return merges, [*reasons, str(exc)]
 
 
-def refute_count(fragments, clues, target=None):
+@dataclass
+class RegionCountProof:
+    index: int
+    count: int
+    reasons: list[str]
+    english: list[str]
+    capacity: DigitCapacityConflict | None
+
+
+def refute_count(fragments, clues, target=None, *, digit_scopes=()):
     best = None
+    before = [cells for cells in fragments.groups.values() if len(cells) > 1]
+
+    def check_digits(trial):
+        if not trial.state.units or len(trial.groups) == len(fragments.groups):
+            return None
+        after = [cells for cells in trial.groups.values() if len(cells) > 1]
+        return digit_capacity_conflict(trial.state, digit_scopes, before, after)
+
     for index, clue in enumerate(clues):
         if len(clue.counts) < 2:
             continue
@@ -154,7 +176,7 @@ def refute_count(fragments, clues, target=None):
             assumed = copy(clue)
             assumed.counts = [count]
             trial_clues = [assumed, *clues[:index], *clues[index+1:]]
-            proof = _trial(fragments, trial_clues, assumption=assumed)
+            proof = _trial(fragments, trial_clues, assumption=assumed, check_digits=check_digits)
             if proof is None:
                 continue
             actions, reasons = proof
@@ -163,11 +185,19 @@ def refute_count(fragments, clues, target=None):
                 if pair not in actions:
                     continue
                 pos = actions.index(pair)
-                shorter = _trial(fragments, trial_clues, actions[:pos] + actions[pos+1:], assumption=assumed)
+                shorter = _trial(fragments, trial_clues, actions[:pos] + actions[pos+1:],
+                                 assumption=assumed, check_digits=check_digits)
                 if shorter is not None and len(shorter[1]) <= len(reasons):
                     actions, reasons = shorter
-            if best is None or len(reasons) < len(best[2]):
-                best = index, count, reasons
+            if best is None or len(reasons) < len(best.reasons):
+                capacity = reasons[-1] if isinstance(reasons[-1], DigitCapacityConflict) else None
+                english = []
+                if capacity:
+                    _, english = _trial(fragments, trial_clues, actions, assumption=assumed,
+                                        lang="en", check_digits=check_digits)
+                    english[-1] = capacity.text(fragments.n, "en")
+                    reasons[-1] = capacity.text(fragments.n)
+                best = RegionCountProof(index, count, reasons, english, capacity)
     return best
 
 

@@ -287,6 +287,12 @@ def _explain(payload, kind, d, evidence, name, n):
                 f"The marked cells ({names(visual.get('focus', []))}) show the region relationship under consideration.")
     if technique == "constraint_simplify":
         if "excluded_count" in evidence:
+            if evidence.get("reasons_en"):
+                count = evidence["excluded_count"]
+                assumption = "one region" if count == 1 else f"{count} regions"
+                return "\n".join([f"Suppose the clue at {names(evidence['cells'])} spans {assumption}.",
+                                  *evidence["reasons_en"],
+                                  f"Allowed region counts after this contradiction: {_lists(evidence['remaining'])}."])
             return (f"At {names(evidence['cells'])}, assuming {evidence['excluded_count']} regions "
                     f"leads to a contradiction. The remaining counts are {_lists(evidence['remaining'])}.")
         return f"The marked constraint can be rewritten using the current candidates at {names(visual.get('focus', []))}."
