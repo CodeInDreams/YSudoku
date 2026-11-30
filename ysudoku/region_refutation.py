@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from itertools import combinations
 from time import monotonic
 
-from .region_shapes import region_shapes
+from .region_shapes import RegionShapeProof, _growth_space, _mask, region_shapes
 from .digit_capacity import DigitCapacityConflict, digit_capacity_conflict
 from .state import Contradiction, bits, cell_name
 
@@ -239,6 +239,105 @@ def _trim_growth_trial(trial, clues, proof):
         if shorter is not None and len(shorter[1]) < len(reasons):
             actions, reasons = shorter
     return actions, reasons
+
+
+def _bridges(board, allowed, first, second, spare):
+    """List the short routes between two fragments, stopping when they meet."""
+    options = set()
+
+    def visit(end, route, left):
+        neighbours = board.expand(end)
+        if neighbours & second:
+            options.add(route)
+        elif left:
+            for cell in bits(neighbours & allowed & ~route):
+                bit = 1 << (cell - 1)
+                visit(bit, route | bit, left - 1)
+                if len(options) > 4:
+                    return
+
+    visit(first, 0, spare)
+    return sorted(options) if len(options) <= 4 else []
+
+
+def route_circle_conflict(cells, clues, n):
+    for clue in clues:
+        scope = clue.cells()
+        ceiling = len(scope) - min(clue.counts) + 1
+        count = len(cells.intersection(scope))
+        if count > ceiling:
+            first = cell_name(scope[0], n)
+            return (f"以 {first} 起的圈，同一区域至多占 {ceiling} 格，这条路线占了 {count} 格。",
+                    f"A region can use at most {ceiling} cells of the circle starting at {first}. "
+                    f"This route uses {count}.")
+    return None
+
+
+def region_bridge(board, clues):
+    """Connect separated parts of a proven region without building full shapes."""
+    masks = {root: _mask(group) for root, group in board.groups.items()}
+    for root in sorted(board.colours):
+        owned = masks[root]
+        spare = board.n - owned.bit_count()
+        if not 1 <= spare <= 3:
+            continue
+        parts = list(board.uncovered_components(board.board ^ owned))
+        if len(parts) != 2:
+            continue
+        allowed = _growth_space(board, root, masks)
+        if owned & ~allowed:
+            continue
+        routes = _bridges(board, allowed & ~owned, *parts, spare)
+        common = board.board
+        viable, rejected = [], []
+        for route in routes:
+            trial = _fork(board)
+            cells = [cell - 1 for cell in bits(route)]
+            try:
+                for cell in cells:
+                    a, b = trial.owner[root], trial.owner[cell]
+                    if a != b:
+                        trial.merge(a, b)
+            except Contradiction:
+                rejected.append((cells, ["连接格违反已知区域约束。"],
+                                 ["The connecting cells conflict with known region constraints."]))
+                continue
+            if conflict := route_circle_conflict(trial.groups[trial.owner[root]], clues, board.n):
+                zh, en = conflict
+                rejected.append((cells, [zh], [en]))
+                continue
+            proof = _trial(trial, clues, max_merges=2)
+            if proof:
+                actions, reasons = proof
+                _, english = _trial(trial, clues, actions, lang="en")
+                rejected.append((cells, reasons, english))
+            else:
+                viable.append(cells)
+                common &= route
+        if not viable or not common:
+            continue
+        required = [cell - 1 for cell in bits(common)]
+
+        def join(cells, sep):
+            return sep.join(cell_name(cell, board.n) for cell in cells)
+
+        anchor = cell_name(root, board.n)
+        zh = [f"{anchor} 所在区的两块已知格还未连通，只剩 {spare} 个格子的连接预算。"]
+        en = [f"The two known parts of the region at {anchor} have only {spare} spare cells to connect."]
+        for cells, reasons, english in rejected:
+            zh.append(f"若从 {join(cells, '、')} 接过去，{' '.join(reasons)}")
+            en.append(f"Connecting through {join(cells, ', ')} fails. {' '.join(english)}")
+        zh.append(f"剩余接法都经过 {join(required, '、')}，这些格必须同区。")
+        en.append(f"Every remaining route uses {join(required, ', ')}. Those cells must join the region.")
+        for cell in required:
+            a, b = board.owner[root], board.owner[cell]
+            if a != b:
+                board.merge(a, b)
+        return RegionShapeProof(required, "\n".join(zh), "区域连通桥", {
+            "bridge": required, "explanation_en": "\n".join(en),
+            "premise": [cell - 1 for cell in bits(owned)],
+        })
+    return None
 
 
 def refute_border_shape(fragments, clues, *, deadline=None):

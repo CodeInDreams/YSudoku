@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from itertools import combinations
 from time import monotonic
 
-from .region_refutation import _fork, _trial
+from .region_refutation import _fork, _trial, route_circle_conflict
 from .state import Contradiction, bits, cell_name
 
 
@@ -140,12 +140,9 @@ def _reject_route(board, clues, root, route):
     if any(not board.groups[other] <= shape for other in roots):
         return "fragment", ["这条路线只能容纳某个已知片区的一部分。"], [
             "This route can fit only part of a known fragment."]
-    for clue in clues:
-        count = len(shape.intersection(clue.cells()))
-        if count and all(len(clue.cells()) - count + 1 < needed for needed in clue.counts):
-            first = cell_name(clue.cells()[0], board.n)
-            return ("circle", [f"这条路线占了以 {first} 起的圈中 {count} 格，无法满足区域数。"],
-                    [f"The route uses {count} cells of the circle starting at {first}, leaving too few regions."])
+    if conflict := route_circle_conflict(shape, clues, board.n):
+        zh, en = conflict
+        return "circle", [zh], [en]
     trial = _fork(board)
     try:
         for other in sorted(roots - {root}):

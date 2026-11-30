@@ -209,6 +209,8 @@ def english_step(payload, n, evidence):
     if technique == "chaos_region":
         if "ownership" in evidence:
             title = "Region quota and ownership"
+        elif "bridge" in evidence:
+            title = "Connecting a split region"
         elif "region_digit_locks" in evidence:
             title = "Region locked candidates"
         elif "border_refutation" in evidence:
@@ -256,7 +258,7 @@ def _explain(payload, kind, d, evidence, name, n):
     if technique == "chaos_pattern" and evidence:
         return (f"The clue at {names(evidence['cells'])} allows these region counts: "
                 f"{_lists(evidence['counts'])}. Each region is connected and contains {n} distinct digits.")
-    if technique == "chaos_region" and "ownership" in evidence:
+    if technique == "chaos_region" and ("ownership" in evidence or "bridge" in evidence):
         return evidence["explanation_en"]
     if technique == "chaos_region" and "region_digit_locks" in evidence:
         from .chaos_regions import region_digit_text

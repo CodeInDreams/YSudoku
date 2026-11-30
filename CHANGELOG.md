@@ -18,6 +18,7 @@ Target version: 1.2.1-beta
 - Check whether a region assumption leaves too few places in a house for up to four distinct digits. Tringle and Cross now proves its 2467 clue spans four regions.
 - Use proven distinct fragments to account for all region slots, then use short connections to determine ownership. Tringle and Cross now closes the region at the lower-left corner.
 - Rule out groups of shortest connections by testing the cells they share. Tringle and Cross now puts R9C2 and R9C3 in the region that contains R3C3.
+- Compare short connections between separated parts of the same region. Tringle and Cross now connects its purple region through R6C2, R7C2 and R8C2.
 - Explain Chaos Construction deductions with a short list of concrete shapes or a single border refutation. Skip shape comparisons that require larger enumerations.
 - Include generic IR sums in shared-sum reasoning, retain the evidence from compound rule choices, and apply digit and region checks together for Chaos Construction rules.
 - Do not auto-regenerate missing frames after a solve failure; wait for an explicit retry.

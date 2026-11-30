@@ -7,7 +7,7 @@ from .constraints import RegionCount, region_count_rules
 from .digit_capacity import digit_distinct_scopes
 from .narrate import Step
 from .region_shapes import shape_deduction
-from .region_refutation import refute_border, refute_border_shape, refute_count, region_growth
+from .region_refutation import refute_border, refute_border_shape, refute_count, region_bridge, region_growth
 from .region_ownership import region_ownership
 from .state import Contradiction, Reason, cell_name
 from .visual_colours import REGION_SWATCHES as SWATCHES
@@ -532,7 +532,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
                                 narration={"cells": cells, "excluded_count": count, "remaining": clue.counts,
                                            "reasons_en": proof.english})
                 else:
-                    shape = shape_deduction(fragments, clues)
+                    shape = shape_deduction(fragments, clues) or region_bridge(fragments, clues)
                     if not shape:
                         border = (refute_border(fragments, clues, deadline=deadline)
                                   or refute_border_shape(fragments, clues, deadline=deadline))

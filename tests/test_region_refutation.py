@@ -107,6 +107,15 @@ class RegionRefutationTest(unittest.TestCase):
         self.assertIn("Every route through", next_corner.to_dict(9, "en")["detail"])
         self.assertTrue(any({20, 73, 74} <= set(g["cells"]) for g in steps[-1].visual["colours"]))
 
+        bridge = next(s for s in steps if s.narration.get("bridge") == [46, 55, 64])
+        self.assertEqual(bridge.visual["focus"], [46, 55, 64])
+        self.assertIn("这条路线占了 3 格", bridge.detail)
+        self.assertIn("R7C2 所在区域最多能连到 2 格", bridge.detail)
+        self.assertIn("Every remaining route uses R6C2, R7C2, R8C2", bridge.to_dict(9, "en")["detail"])
+        purple = next(g["cells"] for g in bridge.visual["colours"] if 20 in g["cells"])
+        self.assertEqual(len(purple), 9)
+        self.assertTrue({46, 55, 64, 73, 74} <= set(purple))
+
         colours = {cell: group["colour"] for group in white.visual["colours"] if group.get("region")
                    for cell in group["cells"]}
         for cell, colour in colours.items():
