@@ -1,10 +1,10 @@
 import unittest
 from unittest.mock import patch
 
-from ysudoku.constraints import IRSupport
+from ysudoku.constraints import IRSupport, Quadruple
 from ysudoku.constraints_ir import TupleRelation
 from ysudoku.intersections import PatternPropagation
-from ysudoku.state import State, Unit
+from ysudoku.state import Contradiction, State, Unit
 
 
 class Constraint:
@@ -24,6 +24,15 @@ class Constraint:
 
 
 class SupportTest(unittest.TestCase):
+    def test_pattern_cache_tracks_new_peer_relationships(self):
+        state = State(4, [])
+        rule = Quadruple([0, 5], [1, 1])
+        propagation = PatternPropagation()
+        self.assertIsNone(propagation.find(state, [rule]))
+        state.set_topology([], [(0, 5)])
+        with self.assertRaises(Contradiction):
+            propagation.find(state, [rule])
+
     def test_no_support_for_equal_values(self):
         from ysudoku.intersections import unsupported_candidates
         from ysudoku.state import State, Unit

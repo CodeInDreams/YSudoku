@@ -22,7 +22,7 @@ from .narrate import Step
 
 
 # Identify cached analyses generated with older reasoning or visual annotations.
-ANALYSIS_VERSION = 45
+ANALYSIS_VERSION = 46
 
 
 def _requires_liar_cell_values(rules_text: str) -> bool:

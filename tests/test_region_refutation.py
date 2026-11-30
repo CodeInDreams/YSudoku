@@ -31,9 +31,15 @@ class RegionRefutationTest(unittest.TestCase):
     def test_tringle_reduces_only_proven_count_and_keeps_trial_colours_private(self):
         fixture = Path(__file__).resolve().parents[1] / "fixtures/tringle.json"
         raw = json.loads(fixture.read_text())
-        raw["metadata"].pop("solution")
-        analysis = analyze(str(fixture), use_llm=False, chaos_time_limit=0.01, load_puzzle=lambda _: raw)
+        expected = list(map(int, raw["metadata"].pop("solution")))
+        published = []
+        analysis = analyze(str(fixture), use_llm=False, chaos_time_limit=0.01,
+                           load_puzzle=lambda _: raw, on_step=published.append)
         steps = analysis.result.steps
+        self.assertEqual(published, steps)
+        self.assertEqual(analysis.status, "solved")
+        self.assertEqual(analysis.result.values, expected)
+        self.assertEqual(len(analysis.chaos_regions), 9)
         cells = [27, 28, 36, 37]
         proof, = [s for s in steps if s.technique == "constraint_simplify"
                   and s.visual["focus"] == cells]
@@ -60,13 +66,23 @@ class RegionRefutationTest(unittest.TestCase):
         self.assertFalse(any("shape_comparisons" in s.narration
                              and "shared_region_cases" not in s.narration for s in steps))
 
-        lock = next(s for s in steps if any(e.reason.kind == "region_digit" and
+        lock = next(s for s in steps if any(e.reason.kind == "peer_locked" and
                                            e.cell == 19 and e.value == 9 for e in s.events))
         self.assertEqual(lock.visual["premise"], [27, 36])
         self.assertEqual(lock.visual["focus"], [19])
-        self.assertIn("剩余落点为 R4C1、R5C1", lock.detail)
-        self.assertIn("R3C2 排除 9", lock.detail)
-        self.assertIn("only possible cells are R4C1, R5C1", lock.to_dict(9, "en")["detail"])
+        self.assertIn("可用落点为 R4C1、R5C1", lock.detail)
+        self.assertIn("R3C2 看得到所有落点", lock.detail)
+        self.assertIn("possible positions at R4C1, R5C1", lock.to_dict(9, "en")["detail"])
+
+        mixed_lock = next(s for s in steps if s.technique == "peer_locked" and s.visual["focus"] == [21]
+                          and {e.value for e in s.events} == {1, 2})
+        self.assertEqual(mixed_lock.visual["region_progress"]["complete"], 0)
+        self.assertIn("R2C3（同区）、R3C2（同行）", mixed_lock.detail)
+        self.assertTrue(any(
+            0 < s.visual["region_progress"]["complete"] < 9
+            and e.reason.kind == "hidden_single" and e.reason.data["unit_kind"] == "region"
+            for s in steps for e in s.events
+        ))
 
         white = next(s for s in steps if s.narration.get("cells") == [32, 33, 41, 42]
                      and s.narration.get("excluded_count") == 1)
@@ -126,7 +142,7 @@ class RegionRefutationTest(unittest.TestCase):
                 if peer in colours and colours[peer] != colour:
                     self.assertFalse(colours_are_close(colour, colours[peer]), (cell, peer))
 
-        step = next(s for s in steps if s.index == 95)
+        step = next(s for s in steps if s.visual["region_progress"]["complete"] == 9)
         fills = {cell: group["colour"] for group in step.visual["colours"] if group.get("region")
                  for cell in group["cells"]}
         for a, b in ((64, 65), (69, 70)):  # R8C2/C3 and R8C7/C8

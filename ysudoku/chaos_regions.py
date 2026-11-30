@@ -9,7 +9,7 @@ from .narrate import Step
 from .region_shapes import shape_deduction
 from .region_refutation import refute_border, refute_border_shape, refute_count, region_bridge, region_growth
 from .region_ownership import region_ownership
-from .state import Contradiction, Reason, cell_name
+from .state import Contradiction, Reason, Unit, cell_name
 from .visual_colours import REGION_SWATCHES as SWATCHES
 
 RGB = {colour: tuple(bytes.fromhex(hex_value[1:])) for colour, hex_value in SWATCHES.items()}
@@ -354,71 +354,33 @@ class RegionFragments:
         return None
 
 
-def region_digit_text(locks, n, lang="zh"):
-    def names(cells):
-        separator = ", " if lang == "en" else "、"
-        return separator.join(cell_name(c, n) for c in cells)
-
-    lines = []
-    for lock in locks:
-        digit = lock["digit"]
-        hosts, targets = names(lock["hosts"]), names(lock["targets"])
-        if lang == "en":
-            lines.append(f"The clue requires {digit}, and its only possible cells are {hosts}. "
-                         f"They share a region with {targets}, so remove {digit} from {targets}.")
-        else:
-            lines.append(f"提示要求出现 {digit}，剩余落点为 {hosts}。"
-                         f"这些落点和 {targets} 同区，同区数字互异，所以 {targets} 排除 {digit}。")
-    return "\n".join(lines)
-
-
-def _region_digit_step(fragments, constraints, index):
-    state = fragments.state
-    for con in constraints:
-        demands = getattr(con, "digit_demands", lambda: None)()
-        if not demands:
-            continue
-        scope = sorted(set(con.cells()))
-        by_region = {}
-        for digit, count in sorted(demands.items()):
-            if count != 1:
-                continue
-            hosts = [cell for cell in scope if state.has(cell, digit)]
-            owners = {fragments.owner[cell] for cell in hosts}
-            if len(owners) != 1:
-                continue
-            root = next(iter(owners))
-            targets = sorted(cell for cell in fragments.groups[root] - set(hosts)
-                             if state.has(cell, digit))
-            if targets:
-                by_region.setdefault(root, []).append({"digit": digit, "hosts": hosts, "targets": targets})
-        if not by_region:
-            continue
-
-        locks = next(iter(by_region.values()))
-        pre_dom, pre_vals = state.dom.copy(), state.vals.copy()
-        state.begin()
-        for lock in locks:
-            digit = lock["digit"]
-            reason = Reason("region_digit", {"scope": scope, "hosts": lock["hosts"], "value": digit})
-            for cell in lock["targets"]:
-                state.elim(cell, digit, reason)
-        hosts = sorted({cell for lock in locks for cell in lock["hosts"]})
-        focus = sorted({cell for lock in locks for cell in lock["targets"]})
-        return Step(index, "chaos_region", 2, "区域锁定候选", region_digit_text(locks, state.n),
-                    state.end(), visual={"focus": focus, "premise": hosts,
-                                         "groups": [{"cells": hosts, "kind": "premise"}]},
-                    pre_dom=pre_dom, pre_vals=pre_vals, narration={"region_digit_locks": locks})
-    return None
-
-
 def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadline=None,
                  max_steps=None):
     from time import monotonic
 
     state = solver.state
     fragments = RegionFragments(state)
-    solver.allow_chains = False  # Construct regions from deductions before the separate search fallback.
+    base_units = state.units
+    closed = {}
+    group_count = len(fragments.groups)
+
+    def sync_regions():
+        nonlocal group_count
+        if len(fragments.groups) == group_count:
+            return
+        group_count = len(fragments.groups)
+        partial = []
+        for root, group in fragments.groups.items():
+            if len(group) == state.n:
+                if root not in closed:
+                    closed[root] = Unit("region", len(closed), sorted(group))
+            elif len(group) > 1:
+                partial.append(tuple(sorted(group)))
+        solver.units = [*base_units, *closed.values()]
+        state.set_topology(solver.units, partial)
+
+    # Construct regions with ordinary deductions before trying digit refutations.
+    solver.allow_chains = False
     clues = [RegionCount(con.cells(), counts) for con, counts in region_count_rules(rules.constraints)]
     digit_scopes = digit_distinct_scopes(solver.constraints)
     clue_ids = {id(clue): index for index, clue in enumerate(clues)}
@@ -433,6 +395,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
         observation = None if detail else fragments.clue(clue)
         if observation:
             step.detail += "\n" + observation[1]
+        sync_regions()
         step.visual.update(fragments.snapshot())
         if solver.on_step:
             solver.on_step(step)
@@ -460,10 +423,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
                 cells = sorted(fragments.groups[a] | fragments.groups[b])
                 fragments.merge(a, b)
                 observation = cells, detail
-        step = None
         if not observation:
-            step = _region_digit_step(fragments, solver.constraints, len(steps))
-        if not observation and step is None:
             for cells in fragments.groups.values():
                 if len(cells) < 2:
                     continue
@@ -481,7 +441,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
                         f"{cell_name(e.reason.data['by'], state.n)} 已确定为 {e.value}，"
                         f"{cell_name(e.cell, state.n)} 排除 {e.value}" for e in events)
                     break
-        if not observation and step is None and any(min(c.counts) > 1 for c in clues):
+        if not observation and any(min(c.counts) > 1 for c in clues):
             forced = region_growth(fragments, clues)
             if forced:
                 (a, b), detail = forced
@@ -492,7 +452,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
             cells, detail = observation
             step = Step(len(steps), "chaos_region", 2, "混沌区域推理", detail, events,
                         visual={"focus": cells}, pre_dom=pre_dom, pre_vals=pre_vals)
-        elif step is None:
+        else:
             step, error = solver.next_step()
             if error:
                 raise Contradiction(error)
@@ -566,6 +526,7 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
                                     visual={"focus": shape.cells, "premise": shape.evidence.get("premise", [])},
                                     pre_dom=pre_dom, pre_vals=pre_vals, narration=shape.evidence)
             step.index = len(steps)
+        sync_regions()
         snapshot = fragments.snapshot()
         # Region labels take one slot; preserve other annotations up to the
         # existing per-cell limit as well.

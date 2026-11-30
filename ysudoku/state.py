@@ -101,20 +101,33 @@ class State:
         self.n = n
         self.n2 = n * n
         self.full = (1 << n) - 1
-        self.units = units
         self.dom = [self.full] * self.n2
         self.vals = [0] * self.n2
         self.record = record
         self.events: list[Event] = []
-        self.peers: list[list[int]] = [[] for _ in range(self.n2)]
-        for unit in units:
-            for cell in unit.cells:
-                self.peers[cell].extend(c for c in unit.cells if c != cell)
-        self.peers = [sorted(set(p)) for p in self.peers]
-        self.unit_of: list[list[int]] = [[] for _ in range(self.n2)]
+        self.set_topology(units)
+
+    def set_topology(self, units: list[Unit], fragments=()) -> None:
+        """Replace topology without mutating any indexes shared with a state copy."""
+        peers = [set() for _ in range(self.n2)]
+        unit_of = [[] for _ in range(self.n2)]
         for ui, unit in enumerate(units):
             for cell in unit.cells:
-                self.unit_of[cell].append(ui)
+                unit_of[cell].append(ui)
+                peers[cell].update(unit.cells)
+        for cells in fragments:
+            for cell in cells:
+                peers[cell].update(cells)
+        self.units = units
+        self.unit_of = unit_of
+        self.peers = [sorted(group - {cell}) for cell, group in enumerate(peers)]
+
+    def peer_reason(self, a: int, b: int) -> tuple[str, bool]:
+        for index in self.unit_of[a]:
+            if index in self.unit_of[b]:
+                unit = self.units[index]
+                return unit.kind, unit.hypothesis
+        return "region", False
 
     # ------------------------------------------------------------- mutation
     def begin(self) -> None:

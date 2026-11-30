@@ -14,6 +14,7 @@ TITLES = {
     "naked_single": "唯一候选",
     "hidden_single": "隐性唯一",
     "locked": "区块排除",
+    "peer_locked": "必需数字的共同影响",
     "subset": "数对/三数组",
     "hidden_subset": "隐性数组",
     "x_wing": "X-Wing",
@@ -67,7 +68,7 @@ TIERS = {
     "palindrome": 1, "renban": 1, "german_whisper": 1, "dutch_whisper": 1,
     "between": 1, "consecutive": 1, "little_killer": 1, "anti_knight": 1,
     "anti_king": 1, "naked_single": 1, "hidden_single": 1, "innie": 2,
-    "outie": 2, "locked": 2,
+    "outie": 2, "locked": 2, "peer_locked": 2,
     "subset": 2, "hidden_subset": 2, "x_wing": 3, "xy_wing": 3, "w_wing": 3,
     "forcing_chain": 4, "contradiction": 4, "custom": 2, "coloring": 3, "parity": 1, "odd": 1, "even": 1,
     "clone": 1, "sandwich": 2, "skyscraper": 2, "region_sum": 2,
@@ -305,6 +306,50 @@ def _explain_locked(events, data, n):
                       f"这些格都在{target}。因此{target}内、{reason['unit']}之外的格子排除 {digit}。")
     visual["premise"] = sorted(hosts)
     return "\n".join([*detail, *_effect_lines(events, n)]), visual
+
+
+def peer_locked_text(events, n, lang="zh"):
+    by_target = {}
+    for event in events:
+        if event["reason"]["kind"] != "peer_locked":
+            continue
+        data = event["reason"]["data"]
+        key = (event["cell"], tuple(data["cells"]), tuple(data["relations"]), data["hypothesis"])
+        by_target.setdefault(key, []).append(event["value"])
+    groups = {}
+    for (target, hosts, relations, hypothesis), digits in by_target.items():
+        groups.setdefault((hosts, relations, hypothesis, tuple(digits)), []).append(target)
+    en = lang == "en"
+    separator = ", " if en else "、"
+    relations_en = {"row": "row", "col": "column", "region": "region", "diagonal": "diagonal",
+                    "line": "line", "distinct": "all-different group"}
+    relations_zh = {"row": "行", "col": "列", "region": "区", "diagonal": "对角线",
+                    "line": "线", "distinct": "互异组"}
+    lines = []
+    for (hosts, relations, hypothesis, digits), targets in groups.items():
+        names = separator.join(cell_name(c, n) for c in hosts)
+        values = separator.join(map(str, digits))
+        target = separator.join(cell_name(c, n) for c in targets)
+        if en:
+            shared = separator.join(f"{cell_name(c, n)} (same {relations_en[kind]})"
+                                    for c, kind in zip(hosts, relations))
+            prefix = "Assumed rule. " if hypothesis else ""
+            subject = f"Each of {target}" if len(targets) > 1 else target
+            lines.append(f"{prefix}The marked scope requires {values}, with possible positions at {names}. "
+                         f"{subject} sees all of them via {shared}, so it cannot contain {values}.")
+        else:
+            shared = separator.join(f"{cell_name(c, n)}（同{relations_zh[kind]}）"
+                                    for c, kind in zip(hosts, relations))
+            prefix = "【推测规则】" if hypothesis else ""
+            lines.append(f"{prefix}标出的范围必须出现 {values}，可用落点为 {names}。"
+                         f"{target} 看得到所有落点，即 {shared}，因此排除 {values}。")
+    return "\n".join(lines)
+
+
+def _explain_peer_locked(events, data, n):
+    visual = _unit_visual(data["scope"], n, focus=sorted(_group_elims(events)))
+    visual["premise"] = sorted({c for e in events for c in e.reason.data["cells"]})
+    return peer_locked_text([ev.to_dict() for ev in events], n), visual
 
 
 def _explain_subset(events, data, n):

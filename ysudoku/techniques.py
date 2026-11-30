@@ -189,6 +189,42 @@ def locked_candidates(st: State, constraints=None):
     return _wrap(st)
 
 
+def peer_locked(st: State, constraints=None):
+    """Remove a digit when the target sees every one of its required hosts."""
+    sources = [(tuple(dict.fromkeys(rule.cells())), demands, bool(getattr(rule, "hypothesis", False)))
+               for rule in (constraints or ())
+               if (demands := getattr(rule, "digit_demands", lambda: None)())]
+    sources.extend((unit.cells, dict.fromkeys(range(1, st.n + 1), 1), unit.hypothesis)
+                   for unit in st.units)
+    st.begin()
+    for scope, demands, hypothesis in sources:
+        pending = []
+        for digit, count in sorted(demands.items()):
+            if not 1 <= digit <= st.n or count != 1:
+                continue
+            hosts = [cell for cell in scope if st.has(cell, digit)]
+            if not hosts:
+                continue
+            common = set(st.peers[hosts[0]])
+            for host in hosts[1:]:
+                common.intersection_update(st.peers[host])
+                if not common:
+                    break
+            for cell in sorted(common):
+                if st.has(cell, digit):
+                    relations = [st.peer_reason(cell, host) for host in hosts]
+                    pending.append((cell, digit, Reason("peer_locked", {
+                        "scope": list(scope), "cells": hosts,
+                        "relations": [kind for kind, _ in relations],
+                        "hypothesis": hypothesis or any(assumed for _, assumed in relations),
+                    })))
+        if pending:
+            for cell, digit, reason in pending:
+                st.elim(cell, digit, reason)
+            break
+    return _wrap(st)
+
+
 def naked_subset(st: State, constraints=None, max_size: int = 3):
     st.begin()
     for unit in st.units:
@@ -830,6 +866,7 @@ TECHNIQUES = [
     ("forty_five", 2, forty_five),
     ("hidden_subset", 2, hidden_subset4),
     ("locked", 2, locked_candidates),
+    ("peer_locked", 2, peer_locked),
     ("subset", 2, naked_subset4),
     ("x_wing", 3, x_wing),
     ("xy_wing", 3, xy_wing),

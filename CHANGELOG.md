@@ -4,12 +4,12 @@ User-facing features and fixes are recorded here. See [CONTRIBUTING.md](CONTRIBU
 
 ## Unreleased
 
-Target version: 1.2.1-beta
+Target version: 1.3.0-beta
 
 ### Added
 
 - Consume required digits through generic constraint protocols (`digit_demands`, `sum_terms`, `region_counts`, `choice_premise`) instead of rule-name branches.
-- In Chaos Construction, lock a required digit to a region when all its remaining clue cells belong to that region. Mark the clue cells and elimination targets separately, with explanations in Chinese and English.
+- Share proven same-region relationships with the digit solver throughout Chaos Construction. A completed region becomes a full Sudoku unit immediately. Required-digit deductions account for targets that see every possible host through different relationships, with explanations in Chinese and English.
 
 ### Fixed
 

@@ -3,6 +3,7 @@
 import re
 
 from . import predicate
+from .narrate import peer_locked_text
 from .state import bits, cell_name
 
 
@@ -10,7 +11,8 @@ TITLES = {
     "equal_digit_cover": "Equal cells and required digits",
     "single_digit_layout": "Single-digit layout",
     "naked_single": "Naked single", "hidden_single": "Hidden single",
-    "locked": "Locked candidates", "subset": "Naked subset", "hidden_subset": "Hidden subset",
+    "locked": "Locked candidates", "peer_locked": "Shared peers of required digits",
+    "subset": "Naked subset", "hidden_subset": "Hidden subset",
     "x_wing": "X-Wing", "xy_wing": "XY-Wing", "w_wing": "W-Wing",
     "coloring": "Simple colouring", "medusa": "3D Medusa", "x_chain": "X-Chain", "als": "ALS-XZ",
     "forcing_chain": "Propagation refutation", "contradiction": "Refutation",
@@ -211,8 +213,6 @@ def english_step(payload, n, evidence):
             title = "Region quota and ownership"
         elif "bridge" in evidence:
             title = "Connecting a split region"
-        elif "region_digit_locks" in evidence:
-            title = "Region locked candidates"
         elif "border_refutation" in evidence:
             title = "Region border refutation"
         elif "shape_cases" in evidence:
@@ -260,9 +260,6 @@ def _explain(payload, kind, d, evidence, name, n):
                 f"{_lists(evidence['counts'])}. Each region is connected and contains {n} distinct digits.")
     if technique == "chaos_region" and ("ownership" in evidence or "bridge" in evidence):
         return evidence["explanation_en"]
-    if technique == "chaos_region" and "region_digit_locks" in evidence:
-        from .chaos_regions import region_digit_text
-        return region_digit_text(evidence["region_digit_locks"], n, "en")
     if technique == "chaos_region" and "border_refutation" in evidence:
         a, b = map(name, evidence["border_refutation"])
         return "\n".join([f"Suppose {a} and {b} belong to different regions.",
@@ -316,6 +313,8 @@ def _explain(payload, kind, d, evidence, name, n):
             f"These cells all belong to {_unit(target)}, so the rest of that unit outside the source excludes {value}."
             for (value, target), info in reasons.items()
         )
+    if kind == "peer_locked":
+        return peer_locked_text(payload["events"], n, "en")
     if kind in ("subset", "hidden_subset"):
         cells, digits, unit = names(d["cells"]), _lists(d["digits"]), _unit(d["unit"])
         if kind == "hidden_subset":

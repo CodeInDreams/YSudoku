@@ -9,6 +9,7 @@ enumerated as a CSP.  A candidate is removed only when the enumeration is
 from __future__ import annotations
 
 from functools import lru_cache
+from itertools import combinations
 
 from .constraints import AntiPair, Clone, Palindrome, Renban, _matching_masks, consecutive_windows
 from .state import Contradiction, Reason, State, bits
@@ -221,7 +222,8 @@ class PatternPropagation:
         self.cache = {}
 
     def _patterns(self, state, rule, cells):
-        signature = tuple(state.dom[c] for c in cells)
+        signature = (tuple(state.dom[c] for c in cells),
+                     tuple(b in state.peers[a] for a, b in combinations(cells, 2)))
         saved = self.cache.get(rule)
         if saved is not None and saved[0] == signature:
             return saved[1]
