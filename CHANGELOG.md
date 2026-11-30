@@ -4,6 +4,12 @@ User-facing features and fixes are recorded here. See [CONTRIBUTING.md](CONTRIBU
 
 ## Unreleased
 
+Target version: 1.4.0-beta
+
+### Added
+
+- Support named region anchors, fixed same-region neighbor counts, linked endpoints, and signed totals over role digits. **Golf Course Architect 2 - The Back Nine** now has a complete explained solve, including the blue-dot direction and the two-under-par total.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added

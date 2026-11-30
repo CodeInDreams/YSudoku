@@ -184,6 +184,9 @@ def english_step(payload, n, evidence):
     reason = event["reason"] if event else {"kind": technique, "data": {}}
     d = reason["data"]
     title = TITLES.get(technique, "Deduction")
+    if technique == "region_roles":
+        payload.update(title="Region anchors and endpoints", detail=evidence["region_roles_en"])
+        return payload
     if technique == "between_cases":
         from .between_cases import between_cases_text
         payload.update(title="Combine Between Line endpoint cases",

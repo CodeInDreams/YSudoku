@@ -41,6 +41,7 @@ from .constraints import (
 from .model import Puzzle
 from .full_rank import FullRank
 from .rule_choice import RuleAlternative, RuleChoice
+from .region_roles import RegionRoles
 from .constraints_ir import relation_from_spec
 from . import predicate as predicate_mod
 from .state import cell_name
@@ -200,6 +201,7 @@ KINDS = {
     "skyscraper": "摩天楼",
     "region_sum": "区域和线",
     "region_count": "区域计数",
+    "region_roles": "区域锚点与端点",
     "x_sums": "X-Sums（盘外提示）",
     "product": "乘积线",
     "full_rank": "Full Rank（全局排名）",
@@ -384,6 +386,17 @@ def compile_spec(puzzle: Puzzle, elements: list[Element], spec: dict,
                 "params": {"sum": int(total), "side": params.get("side") or "arrow",
                            "cells": len(cells)},
             })
+            used.update(ids)
+            continue
+        if kind == "region_roles":
+            try:
+                if nested or not puzzle.is_chaos or any(isinstance(con, RegionRoles) for con in result.constraints):
+                    raise ValueError("region_roles requires one Chaos Construction layout")
+                result.constraints.append(RegionRoles.from_spec(raw, by_id, n))
+            except (ValueError, KeyError, TypeError) as exc:
+                result.errors.append(f"region_roles: {exc}")
+                continue
+            result.resolved.append({"kind": kind, "label": KINDS[kind], "elements": ids, "count": 1})
             used.update(ids)
             continue
         if kind == "region_count":
@@ -856,6 +869,73 @@ def _global_non_consecutive(text):
                  "orthogonally adjacent cells cannot contain consecutive digits"}
     return any(line.strip().lower().removeprefix("non-consecutive:").strip().rstrip(".")
                in sentences for line in text.splitlines())
+
+
+def ordered_endpoint_spec(puzzle: Puzzle, elements: list[Element]) -> dict | None:
+    """Translate the declared tee/flag rule family to generic region roles."""
+    text = " ".join((puzzle.rules_text or "").lower().split())
+    declarations = (
+        "the entire cage lies within its corresponding region",
+        "each tee box cell is orthogonally adjacent to only one other cell in its region",
+        "orthogonally adjacent to the subsequent tee box cell",
+        "the flag cell is also orthogonally adjacent to only one other cell in its region",
+        "digits along the same bunker must be within the same region",
+        "along an orange bunker line differ by at least 4",
+        "the blue dot connects two digits with a ratio of 1:2",
+        "between a flag and the subsequent tee box cell",
+    )
+    under = re.search(r"the sum of the flag cells is ([0-9]{1,3}) fewer than the sum of the par cells", text)
+    order = re.search(r"played from holes ([0-9]{1,3})[–-]([0-9]{1,3}), in order", text)
+    if not puzzle.is_chaos or not under or not order or not all(phrase in text for phrase in declarations):
+        return None
+    cages = [e for e in elements if e.kind == "cage" and type(e.attrs.get("sum")) is int]
+    cages.sort(key=lambda e: e.attrs["sum"])
+    labels = [str(e.attrs["sum"]) for e in cages]
+    if (len(cages) != puzzle.size or [e.attrs["sum"] for e in cages] != list(range(int(order[1]), int(order[2]) + 1))
+            or int(under[1]) > 2 * puzzle.size * puzzle.size
+            or f"the {labels[-1]}th flag is orthogonally adjacent to the {labels[0]}th tee" not in text):
+        return None
+
+    def hue(element, field):
+        colour = (element.attrs.get(field) or "").lower()
+        if re.fullmatch(r"#[0-9a-f]{6}(?:[0-9a-f]{2})?", colour):
+            h, s, _ = rgb_to_hsv(*(v / 255 for v in bytes.fromhex(colour[1:7])))
+            if s >= .25:
+                return h * 360
+        return -1
+
+    lines = [e for e in elements if e.kind == "line"]
+    bunkers = [e.id for e in lines if 15 <= hue(e, "color") <= 45]
+    grass = [e.id for e in lines if 75 <= hue(e, "color") <= 165]
+    dots = [e for e in elements if e.kind == "dot"]
+    blue = [e.id for e in dots if 180 <= hue(e, "fill") <= 260]
+    white = [e.id for e in dots if (e.attrs.get("fill") or "").lower() in ("#fff", "#ffffff", "#ffffffff")]
+    if not blue or len(bunkers) + len(grass) != len(lines) or len(blue) + len(white) != len(dots):
+        return None
+    if grass and "along the green grass line differ by at least 5" not in text:
+        return None
+    if white and "the white dot connects two consecutive digits" not in text:
+        return None
+    roles = [{"name": f"tee {label}", "label_zh": f"{label} 号发球格",
+              "region": label, "degree": 1, "cells": cage.id}
+             for label, cage in zip(labels, cages)]
+    roles += [{"name": f"flag {label}", "label_zh": f"{label} 号旗格",
+               "region": label, "degree": 1} for label in labels]
+    links = [[f"flag {a}", f"tee {b}"] for a, b in zip(labels, [*labels[1:], labels[0]])]
+    terms = [{"role": role["name"], "at": "neighbor" if role["name"].startswith("tee") else "cell",
+              "weight": -1 if role["name"].startswith("tee") else 1} for role in roles]
+    cage_ids = [e.id for e in cages]
+    rules = [
+        {"kind": "cage", "elements": cage_ids},
+        {"kind": "dutch_whisper", "elements": bunkers},
+        {"kind": "german_whisper", "elements": grass},
+        {"kind": "kropki", "elements": blue, "variant": "black"},
+        {"kind": "kropki", "elements": white, "variant": "white"},
+        {"kind": "region_roles", "elements": [*cage_ids, *bunkers, *blue],
+         "anchors": dict(zip(labels, cage_ids)), "roles": roles, "links": links,
+         "marked": blue, "same": bunkers, "terms": terms, "total": -int(under[1])},
+    ]
+    return {"rules": [r for r in rules if r["elements"]], "globals": [], "notes": "ordered endpoints"}
 
 
 def heuristic_spec(puzzle: Puzzle, elements: list[Element]) -> dict:

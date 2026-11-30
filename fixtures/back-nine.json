@@ -1,0 +1,40 @@
+{
+  "metadata": {
+    "title": "Golf Course Architect 2 - The Back Nine",
+    "author": "sacker",
+    "rules": "Golf Course Design (Chaos Construction): Divide the grid into nine orthogonally connected regions (holes) of nine cells each. Each row, column, and region must contain the digits 1–9 exactly once. The back nine is to be played from holes 10-18, in order.\n\nTee Boxes and Hole Numbers (Killer Cages): Each region begins at a singular tee box cell. Each hole’s tee box cell is one of the cells within the hole’s corresponding cage, where the number in each cage indicates the hole number and the sum of the digits within the cage. The entire cage lies within its corresponding region.\n\nPar: Each tee box cell is orthogonally adjacent to only one other cell in its region. The digit in this “second” cell for each region represents the hole’s par.\n\nFlag: Each flag cell is the final cell in its region; it is orthogonally adjacent to the subsequent tee box cell. (And the 18th flag is orthogonally adjacent to the 10th tee box cell.) The flag cell is also orthogonally adjacent to only one other cell in its region.\n\nBunkers (Dutch Whispers): Adjacent digits along an orange bunker line differ by at least 4. Digits along the same bunker must be within the same region.\n\nUnmown Grass (German Whisper): Adjacent digits along the green grass line differ by at least 5.\n\nPond (Filled Kropki Dot): The blue dot connects two digits with a ratio of 1:2 (one digit is double the other), and is located between a flag and the subsequent tee box cell.\n\nFound Golf Ball (White Kropki Dot): The white dot connects two consecutive digits.\n\nPlaying Golf: After the back nine is constructed, you give it a whirl. As with the front nine, the digit in the flag cell represents your score for that hole. After the 9-hole round, you improve upon your front nine and score 2 under par on these 9 holes (in other words, the sum of the flag cells is 2 fewer than the sum of the par cells).",
+    "source": "SudokuMaker v2026.11.08-800383e"
+  },
+  "cells": [
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, {}]
+  ],
+  "cages": [
+    {"cells": [[8, 0], [8, 1]], "value": 10, "unique": true},
+    {"cells": [[6, 7], [6, 8]], "value": 11, "unique": true},
+    {"cells": [[3, 4], [3, 5]], "value": 12, "unique": true},
+    {"cells": [[7, 5], [7, 6]], "value": 13, "unique": true},
+    {"cells": [[3, 3], [4, 3]], "value": 14, "unique": true},
+    {"cells": [[1, 4], [1, 5]], "value": 16, "unique": true},
+    {"cells": [[2, 0], [2, 1]], "value": 17, "unique": true},
+    {"cells": [[4, 0], [5, 0], [5, 1]], "value": 18, "unique": true},
+    {"cells": [[2, 7], [2, 8], [3, 8]], "value": 15, "unique": true}
+  ],
+  "lines": [
+    {"wayPoints": [[2.5, 6.5], [3.5, 7.5]], "color": "#ffa600ff", "thickness": 9.6},
+    {"wayPoints": [[6.5, 3.5], [7.5, 2.5], [7.5, 1.5]], "color": "#ffa600ff", "thickness": 9.6},
+    {"wayPoints": [[2.5, 2.5], [3.5, 2.5]], "color": "#ffa600ff", "thickness": 9.6},
+    {"wayPoints": [[8.5, 2.5], [8.5, 7.5]], "color": "#67f067ff", "thickness": 9.6}
+  ],
+  "overlays": [
+    {"center": [2, 1.5], "width": 0.32, "height": 0.32, "thickness": 1.28, "angle": 0, "rounded": true, "backgroundColor": "#0001faff", "borderColor": "#000000"},
+    {"center": [3.5, 8], "width": 0.34, "height": 0.34, "thickness": 1.28, "text": "", "color": "#000000", "rounded": true, "backgroundColor": "#FFFFFF", "borderColor": "#000000"}
+  ]
+}

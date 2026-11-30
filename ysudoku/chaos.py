@@ -465,8 +465,14 @@ def check_chaos_solution(puzzle, constraints, values: list[int], regions: list[l
                 errors.append(f"区域{i + 1}不连通")
     errors.extend(f"违反规则：{con.describe()}" for con in constraints if not con.check(values))
     if valid_partition:
-        errors.extend(f"违反规则：{con.describe()}" for con, counts in region_count_rules(constraints)
+        count_rules = list(region_count_rules(constraints))
+        errors.extend(f"违反规则：{con.describe()}" for con, counts in count_rules
                       if not _region_count_met(con, counts, values, region_of))
+        if not errors:
+            counted = {id(con) for con, _ in count_rules}
+            errors.extend(f"无法验证：{con.describe()}" for con in constraints
+                          if id(con) not in counted and (check := getattr(con, "check_regions", None))
+                          and not check(values, region_of))
     return errors
 
 

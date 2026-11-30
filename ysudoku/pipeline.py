@@ -12,7 +12,7 @@ from pathlib import Path
 from . import llm, rulecache
 from .constraints import region_count_rules
 from .model import Puzzle, parse_puzzle
-from .rules import (CompiledRules, build_inventory, compile_spec, heuristic_spec, paired_outside_choices,
+from .rules import (CompiledRules, build_inventory, compile_spec, heuristic_spec, ordered_endpoint_spec, paired_outside_choices,
                     with_paired_outside_choices)
 from .chaos import check_chaos_solution, solve_chaos
 from .solve import Solver, SolveResult, audit_steps, check_solution, compare_with_solution
@@ -22,7 +22,7 @@ from .narrate import Step
 
 
 # Identify cached analyses generated with older reasoning or visual annotations.
-ANALYSIS_VERSION = 46
+ANALYSIS_VERSION = 47
 
 
 def _requires_liar_cell_values(rules_text: str) -> bool:
@@ -374,15 +374,20 @@ def analyze(
         use_llm = False
     if paired_choices and not notes and rule_mode != "llm":
         use_llm = False
+    endpoint_spec = (ordered_endpoint_spec(puzzle, inventory)
+                     if not notes and rule_mode != "llm"
+                     and (spec_override is None or spec_override.get("notes") == "heuristic") else None)
     fingerprint = rulecache.fingerprint(puzzle, inventory, rule_prompt)
     cached = None
     if spec_override is None and use_llm and use_cache:
         cached = rulecache.load(puzzle, inventory, fingerprint)
 
-    if not puzzle.regions:
-        warnings.append("题目没有区域定义，按标准宫处理（混沌构造暂不支持）")
+    if not puzzle.regions and not puzzle.is_chaos:
+        warnings.append("题目没有区域定义，按标准宫处理")
 
-    if spec_override is not None:
+    if endpoint_spec is not None:
+        spec = endpoint_spec
+    elif spec_override is not None:
         spec = spec_override
         source = "manual"
     elif cached is not None:
@@ -494,6 +499,11 @@ def analyze(
                                 result=SolveResult("solved", pattern_steps, solver.state.vals),
                                 source_url=puzzle.source_url, chaos_regions=regions,
                                 solution_check="区域和数字均通过校验")
+        if fragments.roles:
+            return Analysis(puzzle=puzzle, spec=spec, rules=rules, source=source,
+                            initial=solver.initial, status="stuck", warnings=warnings,
+                            result=SolveResult("stuck", pattern_steps, solver.state.vals),
+                            source_url=puzzle.source_url, message="区域端点与数字推理暂时没有进一步结论")
         chaos_result = solve_chaos(puzzle, rules.constraints, time_limit=chaos_time_limit,
                                   fragments=fragments, domains=solver.state.dom)
         if chaos_result.status == "solved":

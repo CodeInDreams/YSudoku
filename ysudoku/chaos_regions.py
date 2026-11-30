@@ -9,6 +9,7 @@ from .narrate import Step
 from .region_shapes import shape_deduction
 from .region_refutation import refute_border, refute_border_shape, refute_count, region_bridge, region_growth
 from .region_ownership import region_ownership
+from .region_roles import RegionRoles, RolePropagation
 from .state import Contradiction, Reason, Unit, cell_name
 from .visual_colours import REGION_SWATCHES as SWATCHES
 
@@ -399,11 +400,36 @@ def region_steps(solver, rules, steps, *, refutations=None, replay=None, deadlin
         step.visual.update(fragments.snapshot())
         if solver.on_step:
             solver.on_step(step)
+    layout = next((rule for rule in rules.constraints if isinstance(rule, RegionRoles)), None)
+    fragments.roles = RolePropagation(layout, fragments) if layout else None
+    if layout:
+        fragments.roles.establish()
+        sync_regions()
+        evidence = {"region_roles_en": "Each named anchor starts a different region. "
+                    "Every marked same-region group stays together."}
+        step = Step(len(steps), "region_roles", 2, "区域锚点",
+                    "不同编号的锚点各属一个区，标出的每组格子必须同区。", [],
+                    visual=fragments.snapshot(), pre_dom=state.dom.copy(), pre_vals=state.vals.copy(),
+                    narration=evidence)
+        steps.append(step)
+        if solver.on_step:
+            solver.on_step(step)
     while True:
         if (deadline is not None and monotonic() >= deadline
                 or max_steps is not None and len(steps) > max_steps):
             raise TimeoutError
         pre_dom, pre_vals = state.dom.copy(), state.vals.copy()
+        if fragments.roles and (deduction := fragments.roles.next_deduction()):
+            focus, detail, english, events = deduction
+            sync_regions()
+            visual = {**fragments.snapshot(), "focus": focus}
+            step = Step(len(steps), "region_roles", 2, "区域端点推理", detail, events,
+                        visual=visual, pre_dom=pre_dom, pre_vals=pre_vals,
+                        narration={"region_roles_en": english})
+            steps.append(step)
+            if solver.on_step:
+                solver.on_step(step)
+            continue
         observation = fragments.propagate_choices()
         if not observation:
             for clue in clues:
