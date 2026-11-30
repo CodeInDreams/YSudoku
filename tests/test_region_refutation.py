@@ -125,3 +125,9 @@ class RegionRefutationTest(unittest.TestCase):
             for peer in neighbours:
                 if peer in colours and colours[peer] != colour:
                     self.assertFalse(colours_are_close(colour, colours[peer]), (cell, peer))
+
+        step = next(s for s in steps if s.index == 95)
+        fills = {cell: group["colour"] for group in step.visual["colours"] if group.get("region")
+                 for cell in group["cells"]}
+        for a, b in ((64, 65), (69, 70)):  # R8C2/C3 and R8C7/C8
+            self.assertFalse(colours_are_close(fills[a], fills[b]), (a, b))

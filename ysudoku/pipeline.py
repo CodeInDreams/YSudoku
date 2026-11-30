@@ -21,8 +21,8 @@ from .refutation_path import finish_regions, finish_with_refutations
 from .narrate import Step
 
 
-# Invalidate cached results when the solver's proof strategy changes.
-ANALYSIS_VERSION = 44
+# Identify cached analyses generated with older reasoning or visual annotations.
+ANALYSIS_VERSION = 45
 
 
 def _requires_liar_cell_values(rules_text: str) -> bool:

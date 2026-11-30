@@ -15,7 +15,7 @@ HEX = {
 REGION_SWATCHES = dict(enumerate((
     "#c4e0f6", "#c9e3a4", "#f4e596", "#f5ca9b", "#f3b9b5",
     "#dec5ef", "#b1e4d5", "#b5d6b2", "#d8d8a9", "#ded2f6",
-    "#ebd0b9", "#f0dcad", "#d9bff1", "#b2e1ea", "#d8bbc6",
+    "#ebd0b9", "#f0dcad", "#d9bff1", "#a5e0d4", "#efd9ac",
 ), 3))
 
 
