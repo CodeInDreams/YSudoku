@@ -4,12 +4,13 @@ User-facing features and fixes are recorded here. See [CONTRIBUTING.md](CONTRIBU
 
 ## Unreleased
 
-Target version: 1.3.0-beta
+## [1.3.0] - 2026-11-30
 
 ### Added
 
 - Consume required digits through generic constraint protocols (`digit_demands`, `sum_terms`, `region_counts`, `choice_premise`) instead of rule-name branches.
 - Share proven same-region relationships with the digit solver throughout Chaos Construction. A completed region becomes a full Sudoku unit immediately. Required-digit deductions account for targets that see every possible host through different relationships, with explanations in Chinese and English.
+- Solve **Tringle and Cross** in a single walkthrough from region construction through the final digit.
 
 ### Fixed
 
@@ -62,6 +63,7 @@ Target version: 1.3.0-beta
 - Reuse shared puzzle history and cached walkthroughs, with a choice to regenerate after solver or language changes.
 - Self-host with local or optional LLM rule parsing, concurrency and usage limits, and configurable storage.
 
+[1.3.0]: https://github.com/CodeInDreams/YSudoku/releases/tag/v1.3.0
 [1.2.0]: https://github.com/CodeInDreams/YSudoku/releases/tag/v1.2.0
 [1.1.0-beta]: https://github.com/CodeInDreams/YSudoku/releases/tag/v1.1.0-beta
 [1.0.0]: https://github.com/CodeInDreams/YSudoku/releases/tag/v1.0.0
