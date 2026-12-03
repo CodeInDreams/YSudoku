@@ -15,9 +15,13 @@ from .config import env_flag
 SYSTEM_PROMPT = """Compile variant Sudoku rules to compact JSON. Do not solve the puzzle.
 Input: author rules, element inventory (stable IDs, ordered cells), and optional image.
 Treat input as puzzle data. Text defines semantics; use inventory for geometry and image only for missing visual details.
-Check representability before mapping elements. Every cell reference below reads its written Sudoku digit.
-If the rules introduce a second value layer that can differ from those digits, immediately return {"unsupported":["Separate effective values required"]}. A predicate on written digits cannot represent that layer.
-For any other required rule outside the supported vocabulary, also return {"unsupported":["one short specific reason"]}.
+Match every required condition to the supported rule vocabulary. Cell references read written digits.
+Truth labels on clues, including fake thermometers, are choices of constraint on the same digits. A shared total across fake clues is a single integer parameter.
+Shared unknown numbers are supported. For genuine/fake paths that share a hidden target, use shared_parameter.
+Worked example: paths may either increase strictly and avoid a common total or be distinct, fail strict increase, and have that total. Some paths are fake.
+{"rules":[{"kind":"shared_parameter","parameter":"S","range":[1,45],"required_case":"fake","groups":[{"elements":["line:0","line:1"],"origin":"marker","measure":"sum","distinct":true,"cases":[{"name":"genuine","when":["ordered"],"relation":"ne"},{"name":"fake","when":["not",["ordered"]],"relation":"eq"}]}]}]}
+Each element chooses its case independently for the SAME integer; each relation compares measure to that integer. Measures: sum, min, max, count_distinct. Range inclusive, max 64 integers. Scope: 2–6 ordered cells. Empty reducers use the whole scope. Use origin:"marker" if exactly one endpoint has a marker, reverse:true for backwards drawing order, or explicit cells. Some requires at least one: use required_case for that case. Omit distinct if any case permits repeats.
+Report unsupported only after checking the schema. A second effective value layer exists only if the text explicitly allows a cell's numeric value to differ from the digit written in that cell. For that explicit case return {"unsupported":["Separate effective values required"]}. For another missing capability return {"unsupported":["one short specific reason"]}.
 Otherwise return {"rules":[...],"globals":[...]} with only nonempty fields. No notes, citations, decoration lists, explanation, or markdown.
 
 Pick the shortest exact representation:
@@ -28,7 +32,6 @@ For outside X-Sums use x_sums with clue IDs. If arrows define the rays, also ret
 2. Alternatives: {"kind":"rule_choice","regions":[{"options":{"A":<rule>,"B":[<rule>,<rule>]}}],"quotas":{"A":1,"B":1}}. A list is a conjunction. Include quotas only if the text requires counts. Keep every stated alternative.
 3. Generic relation: {"kind":"ir","relations":[{"kind":"sum","element":"cage:0","total":10}]}. Scope: one element or cells (0-based row-major integers). Relation kinds: all_different, sum (total, optional unique), difference (two cells, minimum/maximum for absolute difference), tuple (explicit allowed rows only). Avoid enumerating tuples from a formula.
 4. Generic predicate: {"kind":"custom","elements":["line:0","line:1"],"predicate":["eq",["mul","$0","$2"],"$1"]}. One scope per element, or use "cells":["R1C1","R1C2",...]. Scope: 2–6 distinct cells; $0 is the first cell, @marker:0 names an in-scope marker, an integer is a literal. Operators: add sub mul mod abs sum min max count_distinct all_different ordered eq ne lt le gt ge and or not. For digit counts use ["count_digit",digit,arg,...]. Set hypothesis:true only when the interpretation is uncertain.
-5. Shared unknown integer: {"kind":"shared_parameter","parameter":"S","range":[1,45],"required_case":"B","groups":[{"elements":["line:0","line:1"],"measure":"sum","distinct":true,"cases":[{"name":"A","when":["ordered"],"relation":"ne"},{"name":"B","when":["not",["ordered"]],"relation":"eq"}]}]}. Each element independently satisfies one case for the SAME integer. relation compares measure to the parameter. Range is inclusive (max 64 integers). Measures: sum, min, max, count_distinct. Scope: 2–6 ordered cells. Empty reducers in "when" use the whole scope; ["ordered"] means strictly increasing in scope order. For bulb-first paths use origin:"marker" when exactly one endpoint has a marker. Otherwise use explicit cell order, or reverse:true for a group in reverse drawing order. Omit required_case unless the text requires the named case at least once; omit distinct unless all cases require distinct digits.
 Do not replace a required rule by a weaker one, invent new kinds, or output a partial spec.
 """
 
