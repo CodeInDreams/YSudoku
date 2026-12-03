@@ -10,6 +10,10 @@ Target version: 1.4.0-beta
 
 - Support named region anchors, fixed same-region neighbor counts, linked endpoints, and signed totals over role digits. **Golf Course Architect 2 - The Back Nine** now has a complete explained solve, including the blue-dot direction and the two-under-par total.
 
+### Fixed
+
+- Recognize liar cells whose values differ from their digits even when the rules omit “real” or “effective”. Product-Sum Lies now reports its unsupported rule combination without waiting on the generic LLM parser.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added

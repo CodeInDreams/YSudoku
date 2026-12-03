@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import patch
 
 from ysudoku.constraints import PairRule, Renban
 from ysudoku.dual_values import (
@@ -79,6 +80,23 @@ class DualValuesTest(unittest.TestCase):
 
         data["metadata"]["rules"] += "\n\nKILLER CAGES: Digits sum to their cage totals."
         self.assertEqual(analyze(json.dumps(data), use_llm=False).status, "unsupported")
+
+    def test_product_sum_liars_reports_unsupported_without_calling_llm(self):
+        data = empty_four()
+        data["metadata"] = {"rules": (
+            "Normal Sudoku rules apply.\n"
+            "Liar Cells:\n"
+            "One cell in every row, column and box is a liar cell whose value is different from its digit.\n"
+            "Product-Sum Lines:\n"
+            "The sum of the values on a line is the product of the endpoint values."
+        )}
+        phases = []
+        with patch("ysudoku.pipeline._llm_spec") as compiler:
+            result = analyze(json.dumps(data), llm_config=object(), on_rules=phases.append, use_cache=False)
+        compiler.assert_not_called()
+        self.assertEqual(phases, [[]])
+        self.assertEqual(result.status, "unsupported")
+        self.assertIn("积和线", result.warnings[0])
 
     def test_completion_checks_both_domains_and_the_liar_quota(self):
         data = empty_four()

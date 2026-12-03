@@ -22,7 +22,7 @@ from .narrate import Step
 
 
 # Identify cached analyses generated with older reasoning or visual annotations.
-ANALYSIS_VERSION = 47
+ANALYSIS_VERSION = 48
 
 
 def _requires_liar_cell_values(rules_text: str) -> bool:
@@ -30,7 +30,8 @@ def _requires_liar_cell_values(rules_text: str) -> bool:
     return bool(
         re.search(r"\bliar\s+cells?\b", rules_text, re.IGNORECASE)
         and re.search(
-            r"\b(?:real|effective)\s+values?\s+(?:(?:is|are)\s+different\s+from|differs?\s+from)"
+            r"\b(?:(?:real|effective)\s+values?|liar\s+cells?\s*,?\s+whose\s+values?)"
+            r"\s+(?:(?:is|are)\s+different\s+from|differs?\s+from)"
             r"\s+(?:(?:its|their|the)\s+)?(?:written\s+)?digits?\b",
             rules_text, re.IGNORECASE,
         )
@@ -309,7 +310,8 @@ def analyze(
                         lang=lang, shades=shades)
     if _requires_liar_cell_values(puzzle.rules_text or ""):
         from .dual_values import liar_value_spec, solve_dual
-        spec = liar_value_spec(puzzle, inventory) if not notes.strip() else None
+        product_sum = re.search(r"\bproduct[-\s]+sum\s+lines?\s*:", puzzle.rules_text, re.I)
+        spec = liar_value_spec(puzzle, inventory) if not notes.strip() and not product_sum else None
         if spec is not None:
             rules = compile_spec(puzzle, inventory, spec)
             if len(rules.constraints) == len(spec["rules"]):
@@ -341,6 +343,11 @@ def analyze(
             if lang == "en" else
             "说谎格要求把盘面数字和实际值分别推理，当前求解器暂不支持这类规则。"
         )
+        if product_sum:
+            message = (
+                "Product-Sum lines on liar-cell values are not supported yet." if lang == "en" else
+                "暂不支持说谎格的实际值与积和线联动求解。"
+            )
         rules = CompiledRules([])
         solver = Solver(puzzle, rules)
         if on_rules is not None:
