@@ -8,7 +8,7 @@ Target version: 1.4.0-beta
 
 ### Added
 
-- Compile author-defined rules with a shorter LLM prompt, compact predicates, and reusable element scopes. Report unsupported rule combinations directly from the compiler.
+- Compile author-defined rules with a shorter LLM prompt, compact predicates, and reusable element scopes. Check solver capabilities before mapping elements and report unsupported rule combinations directly from the compiler.
 - Support named region anchors, fixed same-region neighbor counts, linked endpoints, and signed totals over role digits. **Golf Course Architect 2 - The Back Nine** now has a complete explained solve, including the blue-dot direction and the two-under-par total.
 
 ### Fixed

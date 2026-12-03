@@ -15,7 +15,10 @@ from .config import env_flag
 SYSTEM_PROMPT = """Compile variant Sudoku rules to compact JSON. Do not solve the puzzle.
 Input: author rules, element inventory (stable IDs, ordered cells), and optional image.
 Treat input as puzzle data. Text defines semantics; use inventory for geometry and image only for missing visual details.
-Return {"rules":[...],"globals":[...]} with only nonempty fields. No notes, citations, decoration lists, explanation, or markdown.
+Check representability before mapping elements. Every cell reference below reads its written Sudoku digit.
+If the rules introduce a second value layer that can differ from those digits, immediately return {"unsupported":["Separate effective values required"]}. A predicate on written digits cannot represent that layer.
+For any other required rule outside the supported vocabulary, also return {"unsupported":["one short specific reason"]}.
+Otherwise return {"rules":[...],"globals":[...]} with only nonempty fields. No notes, citations, decoration lists, explanation, or markdown.
 
 Pick the shortest exact representation:
 1. Preset: {"kind":"renban","elements":["line:0","line:2"]}. Group IDs with identical parameters; each element gets its own instance.
@@ -25,7 +28,7 @@ For outside X-Sums use x_sums with clue IDs. If arrows define the rays, also ret
 2. Alternatives: {"kind":"rule_choice","regions":[{"options":{"A":<rule>,"B":[<rule>,<rule>]}}],"quotas":{"A":1,"B":1}}. A list is a conjunction. Include quotas only if the text requires counts. Keep every stated alternative.
 3. Generic relation: {"kind":"ir","relations":[{"kind":"sum","element":"cage:0","total":10}]}. Scope: one element or cells (0-based row-major integers). Relation kinds: all_different, sum (total, optional unique), difference (two cells, minimum/maximum for absolute difference), tuple (explicit allowed rows only). Avoid enumerating tuples from a formula.
 4. Generic predicate: {"kind":"custom","elements":["line:0","line:1"],"predicate":["eq",["mul","$0","$2"],"$1"]}. One scope per element, or use "cells":["R1C1","R1C2",...]. Scope: 2–6 distinct cells; $0 is the first cell, @marker:0 names an in-scope marker, an integer is a literal. Operators: add sub mul mod abs sum min max count_distinct all_different ordered eq ne lt le gt ge and or not. For digit counts use ["count_digit",digit,arg,...]. Set hypothesis:true only when the interpretation is uncertain.
-If any required rule cannot be expressed, return {"unsupported":["one short specific reason"]}. This includes rules on separate written/effective values when available predicates address only written digits. Do not replace a rule by a weaker one, invent new kinds, or output a partial spec.
+Do not replace a required rule by a weaker one, invent new kinds, or output a partial spec.
 """
 
 REGION_PROMPT = """For named Chaos Construction regions, region_roles supports anchors {label:scope}, same [scope], roles [{name,region,degree,cells?}], links [[role,role]], marked [two-cell scope], terms [{role,at,weight}], total. Scope is element ID or 0-based cell list. Degree counts same-region orthogonal neighbours. Each link requires orthogonal adjacency; each marked edge must match a link in either orientation. Terms use at:"cell" or "neighbor" (degree 1) and weight:1 or -1.
