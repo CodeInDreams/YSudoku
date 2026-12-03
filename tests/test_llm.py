@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from ysudoku import llm
 from ysudoku.llm import LLMConfig
 from ysudoku.model import parse_puzzle
 from ysudoku.pipeline import _llm_spec, analyze
@@ -53,6 +54,27 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+
+
+class LLMOutputLimitTest(unittest.TestCase):
+    @patch("ysudoku.llm._post", return_value={"choices": [{"message": {"content": "{}"}}]})
+    def test_cap_applies_without_daily_budget_and_with_large_remaining_budget(self, post):
+        self.assertEqual(llm.chat(LLMConfig(), []), "{}")
+        self.assertEqual(post.call_args.args[1]["max_tokens"], 4096)
+        token = llm.web_request.set(lambda send: send(12_000))
+        try:
+            llm.chat(LLMConfig(max_tokens=1500), [])
+        finally:
+            llm.web_request.reset(token)
+        self.assertEqual(post.call_args.args[1]["max_tokens"], 1500)
+
+    @patch("ysudoku.llm._post", return_value={"choices": [
+        {"finish_reason": "length", "message": {"content": "{}"}},
+    ]})
+    def test_truncated_compilation_ends_without_retry(self, post):
+        with self.assertRaisesRegex(llm.LLMError, "finish_reason=length"):
+            llm.compile_rules(LLMConfig(), "", [], 9)
+        post.assert_called_once()
 
 
 class LLMPipelineTest(unittest.TestCase):

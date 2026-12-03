@@ -63,6 +63,8 @@ def _convert_value(kind, value):
     elif type(value) is int:
         if kind == "port" and 1 <= value <= 65535:
             return str(value)
+        if kind == "positive_integer" and value >= 1:
+            return str(value)
         if kind in ("integer", "auto_integer") and value >= 0:
             return "" if kind == "auto_integer" and value == 0 else str(value)
     return False

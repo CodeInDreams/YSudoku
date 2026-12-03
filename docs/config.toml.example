@@ -14,6 +14,7 @@ enabled = true # Allows LLM parsing if a provider API key is configured in secre
 base_url = "https://api.deepseek.com" # OpenAI-compatible base URL.
 model = "deepseek-flash" # Provider model ID.
 timeout_seconds = 60 # Timeout per provider request.
+max_output_tokens = 4096 # Maximum output tokens per provider request.
 daily_input_tokens = 0 # Shared input token allowance; 0 means unlimited.
 daily_output_tokens = 0 # Shared output token allowance; 0 means unlimited.
 

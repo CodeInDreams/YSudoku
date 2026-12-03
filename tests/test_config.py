@@ -53,6 +53,18 @@ max_mb = 250
             with self.assertRaisesRegex(ValueError, r"^Unknown configuration key llm\.api_key$"):
                 read_config(config)
 
+    def test_llm_output_cap_is_a_positive_integer(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "YSUDOKU_LLM_ENABLED": "1", "SUDOKU_LLM_API_KEY": "test",
+        }):
+            config = Path(tmp) / "test.toml"
+            config.write_text("[llm]\nmax_output_tokens = 1536\n")
+            apply_config(read_config(config))
+            self.assertEqual(llm.LLMConfig.from_env().max_tokens, 1536)
+            config.write_text("[llm]\nmax_output_tokens = 0\n")
+            with self.assertRaisesRegex(ValueError, r"llm\.max_output_tokens must be positive integer"):
+                read_config(config)
+
     def test_web_overrides_are_ignored_when_disabled_and_preserved(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {
             "YSUDOKU_STORE": tmp,

@@ -119,6 +119,11 @@ class LLMConfig:
     api_key: str = ""
     model: str = "deepseek-flash"
     timeout: float = 60.0
+    max_tokens: int = 4096
+
+    def __post_init__(self):
+        if type(self.max_tokens) is not int or self.max_tokens < 1:
+            raise ValueError("SUDOKU_LLM_MAX_TOKENS must be a positive integer")
 
     @classmethod
     def from_env(cls) -> "LLMConfig | None":
@@ -136,6 +141,7 @@ class LLMConfig:
             api_key=key,
             model=os.environ.get("SUDOKU_LLM_MODEL", "deepseek-flash"),
             timeout=float(os.environ.get("SUDOKU_LLM_TIMEOUT", "60")),
+            max_tokens=int(os.environ.get("SUDOKU_LLM_MAX_TOKENS", "4096")),
         )
 
 
@@ -179,16 +185,18 @@ def chat(config: LLMConfig, messages: list[dict], temperature: float = 0.0) -> s
         "temperature": temperature,
         "response_format": {"type": "json_object"},
     }
-    def send(max_tokens=None):
-        if max_tokens is not None and max_tokens < 4096:
-            payload["max_tokens"] = max_tokens
-        return _post(config, payload)
+    def send(remaining=None):
+        limit = config.max_tokens if remaining is None else min(config.max_tokens, remaining)
+        return _post(config, {**payload, "max_tokens": limit})
 
     request = web_request.get()
     data = request(send) if request else send()
     try:
-        return data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError) as exc:
+        choice = data["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise LLMError("LLM 输出已截断（finish_reason=length）")
+        return choice["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
         raise LLMError(f"unexpected response: {data}") from exc
 
 

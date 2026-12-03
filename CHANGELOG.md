@@ -12,6 +12,7 @@ Target version: 1.4.0-beta
 
 ### Fixed
 
+- Cap output on every LLM request and respect the remaining daily output allowance. Fall back to local rule parsing if the provider truncates the response.
 - Recognize liar cells whose values differ from their digits even when the rules omit “real” or “effective”. Product-Sum Lies now reports its unsupported rule combination without waiting on the generic LLM parser.
 
 ## [1.3.0] - 2026-11-30

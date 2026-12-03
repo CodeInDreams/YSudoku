@@ -202,7 +202,10 @@ class Limits:
                     ):
                         # A response without usage cannot be safely budgeted.
                         self._add(db, day, subject, value if value is not None else limit)
-                _log(event="llm", puzzle=work.title, input_tokens=tokens[0], output_tokens=tokens[1])
+                details = usage.get("completion_tokens_details")
+                reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
+                breakdown = {"reasoning_tokens": reasoning} if type(reasoning) is int and reasoning >= 0 else {}
+                _log(event="llm", puzzle=work.title, input_tokens=tokens[0], output_tokens=tokens[1], **breakdown)
 
 
 class Work:

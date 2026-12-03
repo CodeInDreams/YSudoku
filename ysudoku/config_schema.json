@@ -15,6 +15,7 @@
     "base_url": ["SUDOKU_LLM_BASE_URL", "string"],
     "model": ["SUDOKU_LLM_MODEL", "string"],
     "timeout_seconds": ["SUDOKU_LLM_TIMEOUT", "positive_number"],
+    "max_output_tokens": ["SUDOKU_LLM_MAX_TOKENS", "positive_integer"],
     "daily_input_tokens": ["YSUDOKU_DAILY_LLM_INPUT_TOKENS", "integer"],
     "daily_output_tokens": ["YSUDOKU_DAILY_LLM_OUTPUT_TOKENS", "integer"]
   },
