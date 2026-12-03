@@ -22,7 +22,7 @@ from .narrate import Step
 
 
 # Identify cached analyses generated with older reasoning or visual annotations.
-ANALYSIS_VERSION = 48
+ANALYSIS_VERSION = 49
 
 
 def _requires_liar_cell_values(rules_text: str) -> bool:
@@ -308,10 +308,10 @@ def analyze(
                         result=result, initial=solver.initial, status=result.status,
                         message=result.message, solution_check=check, source_url=puzzle.source_url,
                         lang=lang, shades=shades)
-    if _requires_liar_cell_values(puzzle.rules_text or ""):
+    needs_dual_values = _requires_liar_cell_values(puzzle.rules_text or "")
+    if needs_dual_values and rule_mode != "llm":
         from .dual_values import liar_value_spec, solve_dual
-        product_sum = re.search(r"\bproduct[-\s]+sum\s+lines?\s*:", puzzle.rules_text, re.I)
-        spec = liar_value_spec(puzzle, inventory) if not notes.strip() and not product_sum else None
+        spec = liar_value_spec(puzzle, inventory) if not notes.strip() else None
         if spec is not None:
             rules = compile_spec(puzzle, inventory, spec)
             if len(rules.constraints) == len(spec["rules"]):
@@ -337,31 +337,6 @@ def analyze(
                     source_url=puzzle.source_url, lang=lang, solution_check=check,
                     effective_values=effective,
                 )
-        message = (
-            "Liar cells require separate domains for written digits and effective values. "
-            "This rule is not supported yet."
-            if lang == "en" else
-            "说谎格要求把盘面数字和实际值分别推理，当前求解器暂不支持这类规则。"
-        )
-        if product_sum:
-            message = (
-                "Product-Sum lines on liar-cell values are not supported yet." if lang == "en" else
-                "暂不支持说谎格的实际值与积和线联动求解。"
-            )
-        rules = CompiledRules([])
-        solver = Solver(puzzle, rules)
-        if on_rules is not None:
-            try:
-                on_rules([])
-            except Exception:
-                pass
-        return Analysis(
-            puzzle=puzzle, spec={"rules": [], "globals": []}, rules=rules, source="heuristic",
-            result=SolveResult("unsupported", [], []), initial=solver.initial,
-            status="unsupported", message=message, warnings=[message],
-            source_url=puzzle.source_url, lang=lang,
-        )
-
     warnings: list[str] = []
     source = "heuristic"
     original_rules = puzzle.rules_text or ""
@@ -423,8 +398,26 @@ def analyze(
     else:
         spec = heuristic_spec(puzzle, inventory)
 
-    spec = with_paired_outside_choices(spec, paired_choices)
     puzzle.rules_text = original_rules
+    if spec.get("unsupported") or needs_dual_values:
+        reason = (
+            "The written digits and effective values require a solver that supports the declared rules."
+            if lang == "en" else "当前求解器无法同时处理题面要求的填写数字和实际值约束。"
+        )
+        reasons = spec.get("unsupported") or [reason]
+        message = ("Unsupported rules: " if lang == "en" else "暂不支持以下规则：") + " / ".join(reasons)
+        if on_rules is not None:
+            try:
+                on_rules([])
+            except Exception:
+                pass
+        return Analysis(
+            puzzle=puzzle, spec={"unsupported": reasons}, rules=CompiledRules([], source=source),
+            source=source, result=SolveResult("unsupported", [], []), initial=[],
+            status="unsupported", message=message, warnings=[message, *warnings],
+            source_url=puzzle.source_url, lang=lang,
+        )
+    spec = with_paired_outside_choices(spec, paired_choices)
     rules = compile_spec(puzzle, inventory, spec, source=source)
     warnings.extend(spec.get("warnings", []))
     warnings.extend(rules.warnings)
@@ -656,6 +649,9 @@ def _llm_repair(puzzle, inventory, config, spec, diagnostics, warnings):
     except llm.LLMError as exc:
         warnings.append(f"LLM 规则修复失败：{exc}")
         return None
+    if reasons := new_spec.get("unsupported"):
+        warnings.append("LLM 无法完整表达规则：" + " / ".join(reasons))
+        return None
     new_spec = with_paired_outside_choices(new_spec, paired_outside_choices(puzzle, inventory))
     new_rules = compile_spec(puzzle, inventory, new_spec, source="llm-repair")
     if new_rules.errors:
@@ -742,6 +738,9 @@ def _llm_spec(puzzle, inventory, config, warnings: list[str], rule_prompt=""):
             config, puzzle.rules_text, inventory_json, puzzle.size,
             previous=feedback, image_uri=image_uri, hint=rule_prompt,
         )
+        if spec.get("unsupported") or _requires_liar_cell_values(puzzle.rules_text or ""):
+            # The generic digit compiler cannot validate separate effective-value domains.
+            return spec, "llm", False
         _apply_arrow_geometry(puzzle, spec, warnings)
         spec = with_paired_outside_choices(spec, paired_outside_choices(puzzle, inventory))
         rules = compile_spec(puzzle, inventory, spec, source="llm")
@@ -753,7 +752,7 @@ def _llm_spec(puzzle, inventory, config, warnings: list[str], rule_prompt=""):
         if attempt == 0:
             warnings.append("LLM 规则校验失败，正在自动修正：" + "；".join(errors[:4]))
             feedback = [
-                {"role": "assistant", "content": json.dumps(spec, ensure_ascii=False)},
+                {"role": "assistant", "content": llm.compact_json(spec)},
                 {
                     "role": "user",
                     "content": (

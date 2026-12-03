@@ -35,9 +35,23 @@ _BINARY = {"add", "sub", "mul", "mod", "eq", "ne", "lt", "le", "gt", "ge"}
 _COMPARE = {"eq", "ne", "lt", "le", "gt", "ge"}
 
 
-def parse(raw: dict, *, element_index: Callable[[str], int] | None = None) -> Node:
+def parse(raw, *, element_index: Callable[[str], int] | None = None) -> Node:
+    if type(raw) is int:
+        return Node("const", (), {"value": raw})
+    if isinstance(raw, str):
+        if raw.startswith("$") and raw[1:].isdecimal():
+            return parse({"op": "var", "index": raw[1:]}, element_index=element_index)
+        if raw.startswith("@") and len(raw) > 1:
+            return parse({"op": "var", "element": raw[1:]}, element_index=element_index)
+    if isinstance(raw, list) and raw and isinstance(raw[0], str):
+        op, *args = raw
+        raw = {"op": op, "args": args}
+        if op == "count_digit":
+            if not args or type(args[0]) is not int:
+                raise PredicateError("count_digit needs an integer digit")
+            raw.update(digit=args[0], args=args[1:])
     if not isinstance(raw, dict):
-        raise PredicateError("predicate must be an object")
+        raise PredicateError("expected a predicate node")
     op = str(raw.get("op", ""))
     if op == "const":
         try:
@@ -57,7 +71,10 @@ def parse(raw: dict, *, element_index: Callable[[str], int] | None = None) -> No
             raise PredicateError("var index must be >= 0")
         return Node("var", (), {"index": index})
 
-    args = [parse(a, element_index=element_index) for a in raw.get("args", [])]
+    operands = raw.get("args", [])
+    if not isinstance(operands, list):
+        raise PredicateError("predicate args must be an array")
+    args = [parse(a, element_index=element_index) for a in operands]
     if op in _BINARY and len(args) != 2:
         raise PredicateError(f"{op} needs exactly 2 arguments")
     if op in {"abs", "not"} and len(args) != 1:

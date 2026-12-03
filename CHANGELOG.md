@@ -8,12 +8,13 @@ Target version: 1.4.0-beta
 
 ### Added
 
+- Compile author-defined rules with a shorter LLM prompt, compact predicates, and reusable element scopes. Report unsupported rule combinations directly from the compiler.
 - Support named region anchors, fixed same-region neighbor counts, linked endpoints, and signed totals over role digits. **Golf Course Architect 2 - The Back Nine** now has a complete explained solve, including the blue-dot direction and the two-under-par total.
 
 ### Fixed
 
 - Cap output on every LLM request and respect the remaining daily output allowance. Fall back to local rule parsing if the provider truncates the response.
-- Recognize liar cells whose values differ from their digits even when the rules omit “real” or “effective”. Product-Sum Lies now reports its unsupported rule combination without waiting on the generic LLM parser.
+- Preserve the distinction between written digits and effective values when a liar-cell variant exceeds the solver's supported constraints.
 
 ## [1.3.0] - 2026-11-30
 

@@ -76,6 +76,36 @@ class LLMOutputLimitTest(unittest.TestCase):
             llm.compile_rules(LLMConfig(), "", [], 9)
         post.assert_called_once()
 
+    def test_compact_predicate_is_reused_for_each_element_and_ir_resolves_scope(self):
+        puzzle = parse_puzzle({
+            "cells": [[{} for _ in range(4)] for _ in range(4)],
+            "cages": [{"cells": [[0, 0], [0, 1], [0, 2]]},
+                      {"cells": [[1, 0], [1, 1], [1, 2]]}],
+        })
+        spec = {"rules": [
+            {"kind": "custom", "elements": ["cage:0", "cage:1"],
+             "predicate": ["eq", ["mul", "$0", "$2"], "$1"]},
+            {"kind": "ir", "relations": [{"kind": "sum", "element": "cage:1", "total": 7}]},
+        ]}
+        result = compile_spec(puzzle, build_inventory(puzzle), spec)
+        self.assertFalse(result.errors)
+        self.assertEqual([c.cells() for c in result.constraints], [[0, 1, 2], [4, 5, 6], [4, 5, 6]])
+        self.assertEqual(result.resolved[0]["count"], 2)
+        self.assertTrue(all(c.check([2, 4, 2, 0, 1, 3, 3]) for c in result.constraints))
+
+    @patch("ysudoku.llm._post", return_value={"choices": [
+        {"message": {"content": '{"unsupported":["Missing role relation"]}'}},
+    ]})
+    def test_compiler_requests_compact_output_and_uses_fast_deepseek_mode(self, post):
+        self.assertEqual(llm.compile_rules(LLMConfig(), "Custom rules", [], 9),
+                         {"unsupported": ["Missing role relation"]})
+        payload = post.call_args.args[1]
+        self.assertEqual(payload["thinking"], {"type": "disabled"})
+        self.assertIn("Do not solve", payload["messages"][0]["content"])
+        with patch("ysudoku.llm._post", return_value=post.return_value) as compatible:
+            llm.chat(LLMConfig(base_url="http://127.0.0.1"), [])
+        self.assertNotIn("thinking", compatible.call_args.args[1])
+
 
 class LLMPipelineTest(unittest.TestCase):
     def setUp(self):

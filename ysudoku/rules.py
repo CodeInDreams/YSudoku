@@ -347,18 +347,29 @@ def compile_spec(puzzle: Puzzle, elements: list[Element], spec: dict,
             continue
         if kind == "ir":
             try:
-                relations = [relation_from_spec(item)
-                             for item in raw.get("relations", [])]
+                cited = list(ids)
+                relations = []
+                for item in raw.get("relations", []):
+                    if "element" in item:
+                        eid = item["element"]
+                        if "cells" in item:
+                            raise ValueError("use either element or cells for each relation")
+                        item = {**item, "cells": by_id[eid].cells}
+                        cited.append(eid)
+                    cells = item.get("cells") or []
+                    if not cells or any(type(c) is not int or not 0 <= c < n*n for c in cells):
+                        raise ValueError("IR relation requires valid zero-based cell indices")
+                    relations.append(relation_from_spec(item))
                 if not relations:
                     raise ValueError("IR rule requires at least one relation")
                 constraint = IRSupport(relations)
-            except (TypeError, ValueError, KeyError) as exc:
-                result.warnings.append(f"IR 规则无效：{exc}")
+            except (AttributeError, TypeError, ValueError, KeyError) as exc:
+                result.errors.append(f"IR 规则无效：{exc}")
                 continue
             result.constraints.append(constraint)
             result.resolved.append({"kind": kind, "label": KINDS[kind],
-                                    "elements": ids, "count": len(relations)})
-            used.update(ids)
+                                    "elements": list(dict.fromkeys(cited)), "count": len(relations)})
+            used.update(cited)
             continue
         if kind == "product":
             total = params.get("total", raw.get("total", 48))
@@ -441,15 +452,18 @@ def compile_spec(puzzle: Puzzle, elements: list[Element], spec: dict,
             used.update(eids)
             continue
         if kind == "custom":
-            obj = _build_custom(puzzle, elements, raw, result.errors)
-            if obj is not None:
-                result.constraints.append(obj["constraint"])
-                used.update(obj.get("elements", []))
+            definitions = ([{**raw, "scope": {"element": eid}} for eid in dict.fromkeys(ids)]
+                           if ids and not raw.get("scope") and not raw.get("cells") else [raw])
+            objects = [_build_custom(puzzle, elements, item, result.errors) for item in definitions]
+            if all(obj is not None for obj in objects):
+                result.constraints.extend(obj["constraint"] for obj in objects)
+                cited = list(dict.fromkeys(eid for obj in objects for eid in obj["elements"]))
+                used.update(cited)
                 result.resolved.append({
                     "kind": "custom",
-                    "label": obj["label"],
-                    "elements": obj.get("elements", []),
-                    "count": 1,
+                    "label": objects[0]["label"],
+                    "elements": cited,
+                    "count": len(objects),
                     "hypothesis": bool(raw.get("hypothesis")),
                     "cite": raw.get("cite", ""),
                 })
@@ -642,7 +656,7 @@ def _build_custom(puzzle: Puzzle, elements: list[Element], raw: dict, warnings: 
         warnings.append(f"custom 作用域必须 2..6 格，实际 {len(scope)}")
         return None
     raw_pred = raw.get("predicate")
-    if not isinstance(raw_pred, dict):
+    if raw_pred is None:
         warnings.append("custom 缺少 predicate")
         return None
 

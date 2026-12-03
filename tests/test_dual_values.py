@@ -81,7 +81,7 @@ class DualValuesTest(unittest.TestCase):
         data["metadata"]["rules"] += "\n\nKILLER CAGES: Digits sum to their cage totals."
         self.assertEqual(analyze(json.dumps(data), use_llm=False).status, "unsupported")
 
-    def test_product_sum_liars_reports_unsupported_without_calling_llm(self):
+    def test_unrecognised_liar_variant_uses_llm_or_reports_missing_value_support(self):
         data = empty_four()
         data["metadata"] = {"rules": (
             "Normal Sudoku rules apply.\n"
@@ -91,12 +91,23 @@ class DualValuesTest(unittest.TestCase):
             "The sum of the values on a line is the product of the endpoint values."
         )}
         phases = []
-        with patch("ysudoku.pipeline._llm_spec") as compiler:
+        with patch("ysudoku.pipeline._rule_image", return_value="image"), patch(
+            "ysudoku.llm.compile_rules", return_value={"unsupported": ["积和线使用说谎格的实际值"]},
+        ) as compiler:
             result = analyze(json.dumps(data), llm_config=object(), on_rules=phases.append, use_cache=False)
-        compiler.assert_not_called()
+        compiler.assert_called_once()
         self.assertEqual(phases, [[]])
         self.assertEqual(result.status, "unsupported")
         self.assertIn("积和线", result.warnings[0])
+        self.assertEqual(analyze(json.dumps(data), use_llm=False).status, "unsupported")
+
+        # A model that ignores the separate value layer must not start a digit-only solve.
+        with patch("ysudoku.pipeline._rule_image", return_value="image"), patch(
+            "ysudoku.llm.compile_rules", return_value={"rules": []},
+        ) as compiler:
+            result = analyze(json.dumps(data), llm_config=object(), use_cache=False)
+        compiler.assert_called_once()
+        self.assertEqual(result.status, "unsupported")
 
     def test_completion_checks_both_domains_and_the_liar_quota(self):
         data = empty_four()

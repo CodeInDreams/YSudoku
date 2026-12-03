@@ -42,12 +42,19 @@ class VariantTest(unittest.TestCase):
         )
         for kwargs in ({}, {"spec_override": {"rules": [{"kind": "renban", "elements": ["line:0"]}]}}):
             with self.subTest(kwargs=kwargs), patch("ysudoku.pipeline._llm_spec") as llm:
-                result = analyze(json.dumps(data), lang="en", **kwargs)
+                result = analyze(json.dumps(data), lang="en", use_llm=False, **kwargs)
                 self.assertEqual(result.status, "unsupported")
                 self.assertIn("written digits and effective values", result.message)
                 self.assertEqual(result.result.steps, [])
                 self.assertEqual(result.rules.constraints, [])
                 llm.assert_not_called()
+
+    def test_unsupported_spec_stops_an_otherwise_solvable_grid(self):
+        result = analyze(json.dumps(puzzle()), use_llm=False,
+                         spec_override={"unsupported": ["Missing relation"]})
+        self.assertEqual(result.status, "unsupported")
+        self.assertIn("Missing relation", result.message)
+        self.assertFalse(result.result.steps)
 
     def test_word_liar_does_not_disable_ordinary_rules(self):
         data = puzzle()
