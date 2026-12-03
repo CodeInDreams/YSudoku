@@ -7,7 +7,8 @@ from dataclasses import dataclass, field, replace
 from time import monotonic
 
 from .intersections import PatternPropagation
-from .narrate import Step, build_step, contradiction_zh
+from .narrate import Step, build_step, contradiction_zh, shared_parameter_text
+from .shared_parameter import SharedParameter
 from .search import count_solutions, satisfiable
 from .state import Contradiction, Event, Reason, State, bits, cell_name
 from .simplify import can_simplify, simplify
@@ -268,6 +269,25 @@ class Solver:
                 return result
             if result is not None:
                 return result, None
+        for constraint in self.constraints:
+            if not isinstance(constraint, SharedParameter):
+                continue
+            pre_dom, pre_vals = self._pre()
+            self.state.begin()
+            try:
+                reason = constraint.probe(self.state, self.constraints)
+            except Contradiction as exc:
+                self.state.rollback()
+                return None, str(exc)
+            events = self.state.end()
+            if events:
+                return self._commit(events, pre_dom, pre_vals), None
+            if reason:
+                step = Step(len(self.steps), reason.kind, 2, "缩小共享参数",
+                            shared_parameter_text(reason.data, self.state.n),
+                            visual={"focus": reason.data["cells"]},
+                            pre_dom=pre_dom, pre_vals=pre_vals, narration=reason.data)
+                return step, None
         return None, None
 
     def _pattern_step(self):

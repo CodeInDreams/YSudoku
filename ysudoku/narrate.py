@@ -31,6 +31,7 @@ TITLES = {
     "ir_support": "通用约束支持",
     "pattern_support": "组合占位",
     "rule_choice": "规则选择与分配",
+    "shared_parameter": "共享参数推理",
     "full_rank": "Full Rank",
     "parity": "奇偶",
     "odd": "奇数",
@@ -73,7 +74,7 @@ TIERS = {
     "forcing_chain": 4, "contradiction": 4, "custom": 2, "coloring": 3, "parity": 1, "odd": 1, "even": 1,
     "clone": 1, "sandwich": 2, "skyscraper": 2, "region_sum": 2,
     "chaos_pattern": 2, "class_cover": 2, "pattern_support": 2,
-    "rule_choice": 2, "full_rank": 2,
+    "rule_choice": 2, "shared_parameter": 2, "full_rank": 2,
 }
 
 
@@ -246,6 +247,39 @@ def _explain(events: list[Event], primary: Event, n: int) -> tuple[str, dict]:
 def _explain_generic(events, primary, n):
     lines = [f"规则：{primary.reason.kind}", "结论："] + _effect_lines(events, n)
     return "\n".join(lines), _basic_visual(events, n)
+
+
+def shared_parameter_text(data, n, lang="zh", translate_cause=None):
+    parameter = data["parameter"]
+    remaining = ", ".join(map(str, data["remaining"]))
+    english = lang == "en"
+    lines = []
+    if excluded := data.get("local_excluded"):
+        values = ", ".join(map(str, excluded))
+        lines.append(f"At least one required local condition rules out {values}." if english else
+                     f"以下取值无法同时满足各组条件和必选分支：{values}。")
+    conflicts = {}
+    for failure in data.get("conflicts", []):
+        cause = (translate_cause(failure["cause"], failure, n) if translate_cause else
+                 contradiction_zh(failure["cause"]))
+        locations = tuple(failure["cells"])
+        conflicts.setdefault((cause, locations), []).append(failure["value"])
+    for (cause, locations), values in conflicts.items():
+        values = ", ".join(map(str, values))
+        locations = ", ".join(cell_name(c, n) for c in locations)
+        suffix = f" ({locations})" if locations else ""
+        lines.append(f"Testing {parameter} = {values} gives a contradiction{suffix}: {cause}." if english else
+                     f"{parameter} 取 {values} 时出现矛盾{suffix}，{cause}。")
+    lines.append(f"Remaining values of {parameter}: {remaining}. Keep candidates supported by a remaining case."
+                 if english else f"{parameter} 只剩 {remaining}。保留至少有一个剩余分支支持的候选。")
+    return "\n".join(lines)
+
+
+def _explain_shared_parameter(events, data, n):
+    visual = _basic_visual(events, n)
+    if not data.get("comparison"):
+        visual["groups"] = [{"cells": list(data["cells"]), "kind": "premise"}]
+    return "\n".join([shared_parameter_text(data, n), *_effect_lines(events, n)]), visual
 
 
 def _basic_visual(events: list[Event], n: int) -> dict:

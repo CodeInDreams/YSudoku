@@ -8,6 +8,7 @@ Target version: 1.4.0-beta
 
 ### Added
 
+- Support local rule alternatives coupled by a shared integer, including marker-led path order and comparisons to the common parameter.
 - Compile author-defined rules with a shorter LLM prompt, compact predicates, and reusable element scopes. Check solver capabilities before mapping elements and report unsupported rule combinations directly from the compiler.
 - Support named region anchors, fixed same-region neighbor counts, linked endpoints, and signed totals over role digits. **Golf Course Architect 2 - The Back Nine** now has a complete explained solve, including the blue-dot direction and the two-under-par total.
 

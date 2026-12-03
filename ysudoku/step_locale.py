@@ -3,7 +3,7 @@
 import re
 
 from . import predicate
-from .narrate import peer_locked_text
+from .narrate import peer_locked_text, shared_parameter_text
 from .state import bits, cell_name
 
 
@@ -18,6 +18,7 @@ TITLES = {
     "forcing_chain": "Propagation refutation", "contradiction": "Refutation",
     "custom": "Custom constraint", "sum_link": "Shared sum", "ir_support": "Constraint support",
     "pattern_support": "Digit occupancy", "rule_choice": "Rule assignment", "full_rank": "Full Rank",
+    "shared_parameter": "Shared integer parameter",
     "parity": "Parity", "odd": "Odd digits", "even": "Even digits", "clone": "Clone",
     "sandwich": "Sandwich sum", "skyscraper": "Skyscraper", "region_sum": "Region sum",
     "cage": "Killer cage", "thermo": "Thermometer", "arrow": "Arrow", "kropki": "Kropki dot",
@@ -57,6 +58,8 @@ def _label(label):
 
 
 def _cause(text, conflict, n):
+    if match := re.fullmatch(r"(.+?)\s+没有位置放 (\d+)", text):
+        return f"{_unit(match[1]).capitalize()} has no place for {match[2]}."
     if match := re.fullmatch(r"数字 (\d+) 在行列宫、Renban 与同值格之间没有可行布局", text):
         return (f"Digit {match[1]} has no layout that satisfies the rows, columns, boxes, "
                 "Renban lines and equal cells.")
@@ -184,6 +187,11 @@ def english_step(payload, n, evidence):
     reason = event["reason"] if event else {"kind": technique, "data": {}}
     d = reason["data"]
     title = TITLES.get(technique, "Deduction")
+    if technique == "shared_parameter":
+        payload.update(title=title, detail=shared_parameter_text(
+            d or evidence, n, "en", lambda text, conflict, size: _cause(text, conflict, size).rstrip("."),
+        ))
+        return payload
     if technique == "region_roles":
         payload.update(title="Region anchors and endpoints", detail=evidence["region_roles_en"])
         return payload

@@ -41,6 +41,7 @@ from .constraints import (
 from .model import Puzzle
 from .full_rank import FullRank
 from .rule_choice import RuleAlternative, RuleChoice
+from .shared_parameter import SharedParameter
 from .region_roles import RegionRoles
 from .constraints_ir import relation_from_spec
 from . import predicate as predicate_mod
@@ -206,6 +207,7 @@ KINDS = {
     "product": "乘积线",
     "full_rank": "Full Rank（全局排名）",
     "rule_choice": "规则选择与分配",
+    "shared_parameter": "共享整数参数",
     "ir": "通用约束关系",
     "modular": "模块 2×2（每宫含 1/4/7、2/5/8、3/6/9）",
     "entropy": "熵 2×2（每宫含低/中/高）",
@@ -313,6 +315,19 @@ def compile_spec(puzzle: Puzzle, elements: list[Element], spec: dict,
             continue
         if kind not in KINDS:
             result.warnings.append(f"未知规则类型 {kind}（已忽略）")
+            continue
+        if kind == "shared_parameter":
+            try:
+                if nested:
+                    raise ValueError("shared_parameter must be a top-level rule")
+                relation, cited = SharedParameter.from_spec(raw, by_id, n)
+            except (AttributeError, TypeError, ValueError, KeyError) as exc:
+                result.errors.append(f"共享参数无效：{exc}")
+                continue
+            result.constraints.append(relation)
+            result.resolved.append({"kind": kind, "label": KINDS[kind],
+                                    "elements": cited, "count": len(relation.groups)})
+            used.update(cited)
             continue
         if kind == "rule_choice":
             try:

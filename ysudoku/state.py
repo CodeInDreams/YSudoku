@@ -103,6 +103,7 @@ class State:
         self.full = (1 << n) - 1
         self.dom = [self.full] * self.n2
         self.vals = [0] * self.n2
+        self.parameter_domains = {}
         self.record = record
         self.events: list[Event] = []
         self.set_topology(units)
@@ -131,13 +132,14 @@ class State:
 
     # ------------------------------------------------------------- mutation
     def begin(self) -> None:
-        self._snapshot = (list(self.dom), list(self.vals))
+        self._snapshot = (list(self.dom), list(self.vals), self.parameter_domains.copy())
         self.events = []
         self.record = True
 
     def rollback(self) -> None:
         if getattr(self, "_snapshot", None) is not None:
             self.dom, self.vals = list(self._snapshot[0]), list(self._snapshot[1])
+            self.parameter_domains = self._snapshot[2].copy()
         self.events = []
         self.record = False
 
@@ -191,6 +193,7 @@ class State:
         clone.units = self.units
         clone.dom = self.dom.copy()
         clone.vals = self.vals.copy()
+        clone.parameter_domains = self.parameter_domains.copy()
         clone.record = False
         clone.events = []
         clone.peers = self.peers
